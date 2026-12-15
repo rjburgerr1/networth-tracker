@@ -30,6 +30,7 @@ from app.models import Connection, ConnectionStatus, WidgetToken
 from app.money import as_utc, from_cents
 from app.schemas import Money
 from app.services.freshness import is_stale
+from app.routers.networth import ZoneQ
 from app.services.networth import net_worth_at, net_worth_history
 
 router = APIRouter(prefix="/api/widget", tags=["widget"])
@@ -111,11 +112,13 @@ class TotalHistoryOut(BaseModel):
 def total_history(
     session: SessionDep,
     _: Annotated[WidgetToken, Depends(require_widget_token)],
+    zone: ZoneQ,
     days: Annotated[int, Query(ge=2, le=365)] = 90,
 ):
-    """Daily net worth totals for a wall display's chart. No per-account data."""
-    end = datetime.now(UTC).date()
-    points = net_worth_history(session, settings.base_currency, end - timedelta(days=days - 1), end)
+    """Daily net worth totals for a wall display's chart, by calendar day in tz.
+    No per-account data."""
+    end = datetime.now(zone).date()
+    points = net_worth_history(session, settings.base_currency, end - timedelta(days=days - 1), end, zone)
     return TotalHistoryOut(
         currency=settings.base_currency,
         points=[TotalPoint(date=p.at.date(), net_worth=from_cents(p.net_worth_cents)) for p in points],

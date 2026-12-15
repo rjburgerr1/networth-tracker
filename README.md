@@ -110,7 +110,7 @@ Everything the dashboard does goes through a JSON API under `/api` (interactive 
 | GET/POST | `/api/widget/tokens` · DELETE `/api/widget/tokens/{id}` | Paired phones: list / pair (returns key + QR once) / remove |
 | POST | `/api/import/studentaid` | Preview (`apply: false`) or import a Download My Aid Data file |
 | GET | `/api/widget/summary` | Totals for the widget. Uses `Authorization: Bearer nwt_...`, not a session |
-| GET | `/api/widget/history?days=90` | Daily totals for the wall display's chart. Same `nwt_` key |
+| GET | `/api/widget/history?days=90`, optional `&tz=` | Daily totals for the wall display's chart (days follow the display's time zone). Same `nwt_` key |
 
 ## Development
 

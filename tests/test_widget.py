@@ -117,3 +117,11 @@ def test_display_page_is_served_with_strict_csp(anon_client):
     assert r.status_code == 200
     assert "/static/display.js" in r.text
     assert "script-src 'self'" in r.headers["content-security-policy"]
+
+
+def test_history_rejects_unknown_time_zone_for_widget(client):
+    tok = pair(client)["token"]
+    r = client.get("/api/widget/history", params={"tz": "Mars/Olympus"}, headers={"Authorization": f"Bearer {tok}"})
+    assert r.status_code == 422
+    ok = client.get("/api/widget/history", params={"tz": "America/New_York"}, headers={"Authorization": f"Bearer {tok}"})
+    assert ok.status_code == 200

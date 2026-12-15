@@ -63,7 +63,7 @@ let lastOk = 0;
 
 async function refresh() {
   try {
-    const [s, hist] = await Promise.all([get("/api/widget/summary"), get("/api/widget/history?days=90")]);
+    const [s, hist] = await Promise.all([get("/api/widget/summary"), get(`/api/widget/history?days=90&tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC")}`)]);
     useCurrency(s.currency);
     $("total").textContent = money.format(s.net_worth);
     change("today", s.change_day);
