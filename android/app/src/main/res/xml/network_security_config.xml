@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Plain http is allowed because self-hosted servers are often reached by a home
+     network address (http://192.168.1.20:8000) or over Tailscale, which encrypts
+     the connection itself. Use https whenever the server is reachable from the internet. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

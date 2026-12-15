@@ -27,6 +27,19 @@ Optional settings go in a `.env` file; see `.env.example`. Run **one** server pr
 
 If SimpleFIN says a token was already used and you didn't use it, disable it in SimpleFIN Bridge: someone else may have claimed it. When you remove a connection, also revoke it in SimpleFIN Bridge.
 
+- **New institutions:** link them in SimpleFIN Bridge; the next sync adds their accounts automatically (one SimpleFIN connection covers every bank linked there). Press **Sync now** to see them right away, then check their types on **Accounts**.
+
+## Android widget
+
+A home-screen widget that shows your net worth, today's and 30-day change, and a warning when a bank connection needs attention. It updates every 30 minutes, and when you tap its refresh icon.
+
+1. **Make the server reachable from your phone.** By default it only listens on this computer. Easiest and safest: install [Tailscale](https://tailscale.com) on the computer and phone and start the server with `uv run uvicorn app.main:app --host 0.0.0.0`; the phone then uses `http://<computer-name>:8000`. On home Wi-Fi only, the computer's network address works too (`http://192.168.x.x:8000`; allow port 8000 through the firewall for private networks only). Don't expose plain http to the internet: put it behind https if you do.
+2. **Install the app.** Download `networth-widget.apk` from this repo's Releases (or the latest *Android widget APK* run under Actions), or build it: open `android/` in Android Studio, or run `./gradlew assembleRelease` there. Android will ask you to allow installs from your browser or file manager.
+3. **Pair it.** In the dashboard, open **Settings → Phone widget → Pair a phone**, enter the address from step 1, and scan the QR code with the phone's camera. Confirm in the app.
+4. **Add the widget:** long-press the home screen → Widgets → Net Worth. Resize it wider or taller for more detail.
+
+Each phone gets its own **read-only key**: it can read the totals and nothing else (not accounts, not settings, not your bank connections). Remove a phone under Settings to cut it off. The app can also hide amounts on the widget for when others can see your screen.
+
 ## How it behaves
 
 - **Money:** stored as integer cents. **Liabilities are positive amounts owed** (a $500 card balance shows as 500 owed). Net worth = assets − liabilities.
@@ -60,7 +73,7 @@ uv run python -m app.cli logout-all
 
 ## API
 
-Everything the dashboard does goes through a JSON API under `/api` (interactive docs at `/api/docs`). All endpoints except `/api/health` and `/api/auth/*` need a signed-in session.
+Everything the dashboard does goes through a JSON API under `/api` (interactive docs at `/api/docs`). All endpoints except `/api/health`, `/api/auth/*` and `/api/widget/summary` need a signed-in session.
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -78,6 +91,8 @@ Everything the dashboard does goes through a JSON API under `/api` (interactive 
 | DELETE | `/api/connections/{id}` | Forget credential, archive its accounts |
 | GET | `/api/sync/status` · `/api/sync/runs` | Scheduler state, sync log |
 | POST | `/api/sync/test-alert` | Test notification |
+| GET/POST | `/api/widget/tokens` · DELETE `/api/widget/tokens/{id}` | Paired phones: list / pair (returns key + QR once) / remove |
+| GET | `/api/widget/summary` | Totals for the widget. Uses `Authorization: Bearer nwt_...`, not a session |
 
 ## Development
 
@@ -91,6 +106,7 @@ uv run pytest
 - `app/auth.py`, `app/security.py`: sign-in, sessions, headers
 - `app/scheduler.py`: background jobs
 - `app/static/`: the dashboard (plain HTML/CSS/JS, no build step)
+- `android/`: the widget app (Kotlin, Jetpack Glance, WorkManager). `.github/workflows/android.yml` builds the APK; push a `widget-v*` tag to attach it to a release. To sign releases with your own key (so updates install over the old version), add repository secrets `NW_KEYSTORE_BASE64`, `NW_KEYSTORE_PASSWORD`, `NW_KEY_ALIAS`, `NW_KEY_PASSWORD`.
 
 ## License
 

@@ -152,6 +152,19 @@ class AuthSession(Base):
     user_agent: Mapped[str | None] = mapped_column(String(300), default=None)
 
 
+class WidgetToken(Base):
+    """A read-only key for a phone widget. It can only read the summary, nothing else.
+    Only its SHA-256 is stored; delete the row to revoke it."""
+
+    __tablename__ = "widget_tokens"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+
+
 class BalanceSnapshot(Base):
     __tablename__ = "balance_snapshots"
     __table_args__ = (Index("ix_snapshot_account_time", "account_id", "as_of"),)

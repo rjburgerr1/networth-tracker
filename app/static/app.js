@@ -485,7 +485,7 @@ async function renderConnections() {
 // ---------- Settings ----------
 
 async function renderSettings() {
-  const [status, sec] = await Promise.all([api("/sync/status"), api("/auth/security")]);
+  const [status, sec, phones] = await Promise.all([api("/sync/status"), api("/auth/security"), api("/widget/tokens")]);
   const job = status.jobs[0];
 
   const testAlert = h("button", { type: "button", disabled: !status.alerts_configured, onclick: async () => {
@@ -528,7 +528,62 @@ async function renderSettings() {
         ? "Failure alerts are on."
         : "Failure alerts are off. Set NETWORTH_ALERT_URL (e.g. an ntfy.sh topic) to get a phone notification when a sync breaks."),
       h("div", {}, testAlert)),
+    h("section", { class: "card stack" },
+      h("h2", {}, "Phone widget"),
+      h("p", { class: "small" }, "Show your net worth on an Android home screen. Each phone gets its own read-only key: "
+        + "it can see the totals and nothing else, and you can remove it here at any time."),
+      phones.length
+        ? h("table", { class: "table" },
+            h("thead", {}, h("tr", {}, h("th", {}, "Phone"), h("th", {}, "Added"), h("th", {}, "Last update"), h("th", {}))),
+            h("tbody", {}, ...phones.map((p) => h("tr", {},
+              h("td", {}, p.name),
+              h("td", {}, localDate(p.created_at)),
+              h("td", {}, p.last_used_at ? timeAgo(p.last_used_at) : "Never"),
+              h("td", { class: "num" }, h("button", { type: "button", class: "ghost danger", onclick: () => removePhone(p) }, "Remove"))))))
+        : h("p", { class: "small muted" }, "No phones paired yet."),
+      h("div", {}, h("button", { type: "button", class: "primary", onclick: pairPhone }, "Pair a phone"))),
   ));
+
+  async function removePhone(p) {
+    const ok = await confirmDialog(`Remove ${p.name}?`, "Its widget will stop updating and show that it needs pairing again.", "Remove", true);
+    if (!ok) return;
+    try { await api(`/widget/tokens/${p.id}`, { method: "DELETE" }); toast("Phone removed"); renderSettings(); }
+    catch (err) { reportError(err); }
+  }
+
+  function pairPhone() {
+    openDialog("Pair a phone", (close) => {
+      const name = h("input", { type: "text", value: "Phone", maxlength: 80, required: true });
+      const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+      const url = h("input", { type: "url", value: loopback ? "" : location.origin, required: true, spellcheck: false,
+        placeholder: "http://192.168.1.20:8000" });
+      const error = h("p", { class: "form-error", role: "alert" });
+      const form = h("form", { class: "stack" },
+        h("label", { class: "field" }, "Name", name),
+        h("label", { class: "field" }, "Address your phone uses to reach this server", url),
+        h("p", { class: "small muted" }, "Use the address that works on your phone: for example your Tailscale name, "
+          + "or this computer's network address like http://192.168.1.20:8000. \"localhost\" won't work from a phone."),
+        error,
+        h("div", { class: "dialog-actions" },
+          h("button", { type: "button", onclick: () => close() }, "Cancel"),
+          h("button", { type: "submit", class: "primary" }, "Create pairing code")));
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        try {
+          const r = await api("/widget/tokens", { method: "POST", body: { name: name.value, server_url: url.value } });
+          form.replaceWith(h("div", { class: "stack" },
+            h("p", { class: "small" }, "Scan this with your phone's camera. It opens the Net Worth widget app with everything filled in."),
+            h("img", { class: "qr", src: r.qr_svg, width: 220, height: 220, alt: "Pairing QR code" }),
+            h("details", {}, h("summary", { class: "small" }, "Enter it by hand instead"),
+              h("p", { class: "small" }, "Server: ", h("code", {}, url.value.replace(/\/+$/, ""))),
+              h("p", { class: "small" }, "Key: ", h("code", {}, r.token))),
+            h("p", { class: "small muted" }, "This code is shown only once. Anyone who scans it can see your totals until you remove the phone."),
+            h("div", { class: "dialog-actions" }, h("button", { type: "button", class: "primary", onclick: () => { close(); renderSettings(); } }, "Done"))));
+        } catch (err) { reportError(err, error); }
+      });
+      return form;
+    });
+  }
 
   function reauthFields() {
     const password = h("input", { type: "password", autocomplete: "current-password", required: true });

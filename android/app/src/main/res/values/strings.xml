@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Net Worth</string>
+    <string name="widget_name">Net worth</string>
+    <string name="widget_description">Your net worth from your Net Worth Tracker server</string>
+</resources>
