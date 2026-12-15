@@ -213,3 +213,35 @@ code, .mono { font-family: ui-monospace, monospace; font-size: 13px; background:
 .qr { background: #fff; border-radius: 8px; padding: 6px; justify-self: center; }
 code { overflow-wrap: anywhere; }
 @media (max-width: 420px) { .topbar nav a { padding: 6px 6px; font-size: 14px; } }
+.details-body { margin-top: 12px; }
+.table-wrap { overflow-x: auto; max-height: 50vh; }
+fieldset { border: 0; padding: 0; margin: 0; }
+legend { padding: 0; margin-bottom: 4px; color: var(--text-secondary); }
+
+/* Gains and losses. Validated status pair (see trends.js); always shown with ▲/▼ and +/−. */
+:root { --gain: #0aac23; --loss: #b42324; --gain-text: #006c10; --loss-text: #b42324; }
+@media (prefers-color-scheme: dark) {
+  :root { --gain: #3dbb50; --loss: #c62e2f; --gain-text: #53c556; --loss-text: #eb6263; }
+}
+.trend { font-weight: 600; font-variant-numeric: tabular-nums; }
+.trend.gain { color: var(--gain-text); }
+.trend.loss { color: var(--loss-text); }
+.trend.flat { color: var(--text-secondary); font-weight: 500; }
+.chart .bar-mark.gain { fill: var(--gain); }
+.chart .bar-mark.loss { fill: var(--loss); }
+.chart .bar-hover { fill: var(--text-primary); opacity: 0.05; }
+.chart .bar-label-svg { fill: var(--text-primary); font-size: 11px; font-variant-numeric: tabular-nums; }
+.spark { display: block; overflow: visible; }
+.spark-line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; stroke: var(--text-secondary); }
+.spark-line.gain { stroke: var(--gain); }
+.spark-line.loss { stroke: var(--loss); }
+.spark-dot { fill: var(--text-secondary); stroke: var(--surface-1); stroke-width: 1.5; }
+.spark-dot.gain { fill: var(--gain); }
+.spark-dot.loss { fill: var(--loss); }
+.legend { display: flex; align-items: center; gap: 6px 16px; flex-wrap: wrap; margin: 8px 0 0; }
+.legend-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.legend-key { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.legend-key.gain { background: var(--gain); }
+.legend-key.loss { background: var(--loss); }
+.table-scroll { overflow-x: auto; }
+.tooltip .tt-row.small { justify-content: space-between; gap: 16px; }

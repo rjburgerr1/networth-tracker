@@ -29,6 +29,12 @@ If SimpleFIN says a token was already used and you didn't use it, disable it in 
 
 - **New institutions:** link them in SimpleFIN Bridge; the next sync adds their accounts automatically (one SimpleFIN connection covers every bank linked there). Press **Sync now** to see them right away, then check their types on **Accounts**.
 
+## Federal student loans
+
+SimpleFIN can't reach StudentAid.gov, so loans come in from a file instead. Sign in at studentaid.gov, choose **Download My Aid Data** on your aid summary, then on **Accounts** press **Import student loans** and pick the file. You see what will change before anything is saved, and can keep one account with the total or one per loan. Repeat whenever you want fresh numbers; re-importing updates the same accounts.
+
+The file also holds your name, address and part of your SSN (inside each loan's Award ID). The app reads only loan balances, types, statuses and servicers, keeps the Award ID only as a one-way hash, and doesn't store the file.
+
 ## Android widget
 
 A home-screen widget that shows your net worth, today's and 30-day change, and a warning when a bank connection needs attention. It updates every 30 minutes, and when you tap its refresh icon.
@@ -92,6 +98,7 @@ Everything the dashboard does goes through a JSON API under `/api` (interactive 
 | GET | `/api/sync/status` · `/api/sync/runs` | Scheduler state, sync log |
 | POST | `/api/sync/test-alert` | Test notification |
 | GET/POST | `/api/widget/tokens` · DELETE `/api/widget/tokens/{id}` | Paired phones: list / pair (returns key + QR once) / remove |
+| POST | `/api/import/studentaid` | Preview (`apply: false`) or import a Download My Aid Data file |
 | GET | `/api/widget/summary` | Totals for the widget. Uses `Authorization: Bearer nwt_...`, not a session |
 
 ## Development

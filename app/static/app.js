@@ -1,8 +1,9 @@
 import {
-  h, money, timeAgo, localToday, localDate, toast, openDialog, confirmDialog,
+  h, money, longDate, timeAgo, localToday, localDate, toast, openDialog, confirmDialog,
   TYPE_LABELS, LIABILITY_TYPES, typeLabel,
 } from "./ui.js";
 import { lineChart, breakdownBars, historyTable } from "./chart.js";
+import { changeBars, sparkline, effectBetween, trendValue, signedMoney, periods, firstDefined } from "./trends.js";
 
 const view = document.getElementById("view");
 const topbar = document.querySelector(".topbar");
@@ -45,7 +46,7 @@ function reportError(err, target) {
 
 // ---------- Routing ----------
 
-const routes = { overview: renderOverview, accounts: renderAccounts, connections: renderConnections, settings: renderSettings };
+const routes = { overview: renderOverview, history: renderHistory, accounts: renderAccounts, connections: renderConnections, settings: renderSettings };
 
 function currentRoute() {
   const name = location.hash.replace(/^#\/?/, "").split("?")[0] || "overview";
@@ -235,6 +236,100 @@ async function renderOverview() {
   breakdownBars(barsBox, nw.by_type, typeLabel, cur);
 }
 
+// ---------- History ----------
+
+let trendRange = localStorage.getItem("trendRange") || "90";
+let showTrendTable = false;
+
+async function renderHistory() {
+  const query = trendRange === "all" ? { all: true } : { days: trendRange };
+  const [hist, acc] = await Promise.all([api("/networth/history", { query }), api("/networth/history/accounts", { query })]);
+  const cur = acc.currency;
+
+  // Start where tracking starts, so days before your first balance aren't shown as zero.
+  const firstDay = Math.min(...acc.accounts.map((a) => firstDefined(a.values)).filter((i) => i >= 0), Infinity);
+  const begin = Number.isFinite(firstDay) ? firstDay : acc.dates.length;
+  const dates = acc.dates.slice(begin);
+  const accounts = acc.accounts.map((a) => ({ ...a, values: a.values.slice(begin) }));
+  const points = hist.points.slice(begin);
+  const last = dates.length - 1;
+
+  const rangeButtons = h("div", { class: "segmented", role: "group", "aria-label": "Time range" },
+    ...[["30", "30D"], ["90", "90D"], ["182", "6M"], ["365", "1Y"], ["all", "All"]].map(([value, label]) =>
+      h("button", { type: "button", "aria-pressed": String(trendRange === value),
+        onclick: () => { trendRange = value; localStorage.setItem("trendRange", value); renderHistory(); } }, label)));
+
+  if (last < 1) {
+    view.replaceChildren(h("div", { class: "stack" },
+      h("div", { class: "row spread" }, h("h1", {}, "History"), rangeButtons),
+      h("div", { class: "card empty" }, "History builds up as balances sync each day. Check back tomorrow.")));
+    return;
+  }
+
+  const rows = accounts.map((a) => ({ a, effect: effectBetween(a, 0, last), now: a.values[last],
+    added: a.values[0] === null || a.values[0] === undefined }));
+  const sum = (list) => list.reduce((t, r) => t + r.effect, 0);
+  const total = sum(rows), assetsEffect = sum(rows.filter((r) => r.a.kind === "asset"));
+  const debtEffect = sum(rows.filter((r) => r.a.kind === "liability"));
+  const added = rows.filter((r) => r.added);
+  const rangeText = `${longDate(dates[0])} – ${longDate(dates[last])}`;
+
+  const tile = (label, effect, note) => h("div", { class: "tile" },
+    h("div", { class: "label" }, label), h("div", { class: "value" }, trendValue(effect, null, cur)),
+    note ? h("div", { class: "small muted" }, note) : null);
+
+  const barsBox = h("div"), lineBox = h("div");
+  const tableToggle = h("button", { type: "button", class: "ghost small",
+    onclick: () => { showTrendTable = !showTrendTable; renderHistory(); } }, showTrendTable ? "Show chart" : "Show table");
+
+  const byEffect = [...rows].sort((x, y) => Math.abs(y.effect) - Math.abs(x.effect));
+  view.replaceChildren(h("div", { class: "stack" },
+    h("div", { class: "row spread" }, h("h1", {}, "History"), rangeButtons),
+    h("section", { class: "card" },
+      h("div", { class: "hero-label" }, `Change in net worth · ${rangeText}`),
+      h("div", { class: "hero-value" }, trendValue(total, signedMoney(total, cur).replace(/^[▲▼] /, ""), cur)),
+      h("div", { class: "row small muted" },
+        `${money(points[0]?.net_worth, cur)} → ${money(points[last]?.net_worth, cur)}`),
+      h("div", { class: "tiles" },
+        tile("Assets", assetsEffect, assetsEffect > 0 ? "grew" : assetsEffect < 0 ? "shrank" : null),
+        tile("Debts", debtEffect, debtEffect > 0 ? "paid down" : debtEffect < 0 ? "went up" : null)),
+      added.length ? h("p", { class: "small muted" }, `Not counted as gains or losses: ${added.map((r) => r.a.name).join(", ")} `
+        + "(added during this period; counted from its first balance).") : null),
+    h("section", { class: "card" },
+      h("header", {}, h("h2", {}, dates.length <= 100 ? "Gains and losses by week" : "Gains and losses by month"),
+        h("div", { class: "row" }, tableToggle)),
+      barsBox,
+      h("p", { class: "small muted legend" },
+        h("span", { class: "legend-item" }, h("span", { class: "legend-key gain" }), "▲ Raised net worth"),
+        h("span", { class: "legend-item" }, h("span", { class: "legend-key loss" }), "▼ Lowered it"),
+        h("span", {}, "Paying down a debt counts as a gain."))),
+    h("section", { class: "card" }, h("header", {}, h("h2", {}, "Net worth")), lineBox),
+    h("section", { class: "card" },
+      h("header", {}, h("h2", {}, "By account")),
+      h("div", { class: "table-scroll" }, h("table", {},
+        h("thead", {}, h("tr", {}, h("th", {}, "Account"), h("th", {}, "Trend"),
+          h("th", { class: "num" }, "Balance now"), h("th", { class: "num" }, "Effect on net worth"))),
+        h("tbody", {}, ...byEffect.map((r) => h("tr", {},
+          h("td", {}, r.a.name, h("div", { class: "small muted" },
+            [r.a.institution, r.a.kind === "liability" ? "owed" : null].filter(Boolean).join(" · "))),
+          h("td", {}, sparkline(r.a, r.effect)),
+          h("td", { class: "num" }, money(r.now, cur)),
+          h("td", { class: "num" }, trendValue(r.effect, null, cur))))))))));
+
+  if (showTrendTable) {
+    const ps = periods(dates);
+    barsBox.append(h("table", {},
+      h("thead", {}, h("tr", {}, h("th", {}, "Period"), h("th", { class: "num" }, "Change"))),
+      h("tbody", {}, ...[...ps].reverse().map((p) => {
+        const v = accounts.reduce((t, a) => t + effectBetween(a, p.start, p.end), 0);
+        return h("tr", {}, h("td", {}, p.label), h("td", { class: "num" }, trendValue(v, null, cur)));
+      }))));
+  } else {
+    changeBars(barsBox, accounts, dates, cur);
+  }
+  lineChart(lineBox, points, cur);
+}
+
 // ---------- Accounts ----------
 
 let showArchived = false;
@@ -273,6 +368,7 @@ async function renderAccounts() {
       h("div", { class: "row" },
         h("label", { class: "check" }, h("input", { type: "checkbox", checked: showArchived,
           onchange: (e) => { showArchived = e.target.checked; renderAccounts(); } }), "Show archived"),
+        h("button", { type: "button", onclick: importStudentAid }, "Import student loans"),
         h("button", { type: "button", class: "primary", onclick: addAccount }, "Add account"))),
     tables.length ? tables : h("div", { class: "card empty" }, "No accounts yet."),
     h("p", { class: "muted small" }, "Liabilities show the amount owed as a positive number. Select an account to edit it or record a balance.")));
@@ -287,6 +383,93 @@ function kindSelect(value) {
   return h("select", { name: "kind" },
     h("option", { value: "asset", selected: value === "asset" }, "Asset (something you own)"),
     h("option", { value: "liability", selected: value === "liability" }, "Liability (something you owe)"));
+}
+
+function importStudentAid() {
+  const ACTION = { create: ["ok", "New"], update: ["warn", "Update"], unchanged: ["", "No change"], skip: ["", "Paid off"] };
+  openDialog("Import federal student loans", (close) => {
+    const body = h("div", { class: "stack" });
+    const file = h("input", { type: "file", accept: ".txt,text/plain", required: true });
+    const modeTotal = h("input", { type: "radio", name: "aidmode", value: "total", checked: true });
+    const modeEach = h("input", { type: "radio", name: "aidmode", value: "per_loan" });
+    const error = h("p", { class: "form-error", role: "alert" });
+    let text = "";
+    const mode = () => (modeEach.checked ? "per_loan" : "total");
+
+    async function send(apply) {
+      return api("/import/studentaid", { method: "POST", body: { text, mode: mode(), apply } });
+    }
+
+    function showPick() {
+      const form = h("form", { class: "stack" },
+        h("ol", { class: "small" },
+          h("li", {}, "Sign in at ", h("a", { href: "https://studentaid.gov/aid-summary/", target: "_blank", rel: "noopener noreferrer" }, "studentaid.gov"),
+            " and open your aid summary."),
+          h("li", {}, "Choose “Download My Aid Data” and save the file (MyStudentData.txt)."),
+          h("li", {}, "Choose it here. You'll see what changes before anything is saved.")),
+        h("label", { class: "field" }, "My Aid Data file", file),
+        h("fieldset", { class: "stack" },
+          h("legend", { class: "small" }, "Show loans as"),
+          h("label", { class: "check" }, modeTotal, "One account with the total"),
+          h("label", { class: "check" }, modeEach, "One account per loan")),
+        h("p", { class: "small muted" }, "The file also contains your name, address and part of your SSN. "
+          + "Only loan balances, types and servicers are kept; the file itself isn't saved."),
+        error,
+        h("div", { class: "dialog-actions" },
+          h("button", { type: "button", onclick: () => close() }, "Cancel"),
+          h("button", { type: "submit", class: "primary" }, "Preview")));
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        error.textContent = "";
+        const f = file.files[0];
+        if (!f) return;
+        if (f.size > 5_000_000) { error.textContent = "That file is too large to be a My Aid Data file."; return; }
+        try {
+          text = await f.text();
+          showPreview(await send(false));
+        } catch (err) { reportError(err, error); }
+      });
+      body.replaceChildren(form);
+    }
+
+    function showPreview(r) {
+      const changes = r.items.filter((i) => i.action === "create" || i.action === "update").length;
+      const err = h("p", { class: "form-error", role: "alert" });
+      const importBtn = h("button", { type: "button", class: "primary", disabled: !changes && !r.archived.length, onclick: async () => {
+        importBtn.disabled = true;
+        try {
+          const done = await send(true);
+          const n = done.items.filter((i) => i.action === "create" || i.action === "update").length;
+          toast(n ? `Student loans imported: ${n} account(s) updated` : "Student loans already up to date");
+          close();
+          renderAccounts();
+        } catch (e) { reportError(e, err); importBtn.disabled = false; }
+      } }, "Import");
+      body.replaceChildren(
+        h("p", {}, `Total owed: `, h("strong", {}, money(r.total)), r.as_of ? ` as of ${longDate(r.as_of)}` : "",
+          ` · ${r.loans_in_file} loan(s) in the file`),
+        h("div", { class: "table-wrap" }, h("table", {},
+          h("thead", {}, h("tr", {}, h("th", {}, "Account"), h("th", {}, "Status"), h("th", { class: "num" }, "Owed"), h("th", {}))),
+          h("tbody", {}, ...r.items.map((i) => {
+            const [cls, label] = ACTION[i.action];
+            return h("tr", {},
+              h("td", {}, i.name, i.servicer ? h("div", { class: "small muted" }, i.servicer) : null),
+              h("td", { class: "small" }, i.status),
+              h("td", { class: "num" }, money(i.balance)),
+              h("td", {}, h("span", { class: `badge ${cls}` }, label)));
+          })))),
+        ...(r.archived.length ? [h("p", { class: "small" }, "So loans aren't counted twice, these will be archived: ", r.archived.join(", "), ".")] : []),
+        h("p", { class: "small muted" }, "Balances are principal plus interest, dated when StudentAid.gov last updated them. "
+          + "Loans paid off before you started tracking are left out."),
+        err,
+        h("div", { class: "dialog-actions" },
+          h("button", { type: "button", onclick: showPick }, "Back"),
+          importBtn));
+    }
+
+    showPick();
+    return body;
+  });
 }
 
 function addAccount() {
@@ -455,17 +638,32 @@ async function renderConnections() {
     }
   });
 
+  const steps = h("ol", { class: "small muted" },
+    h("li", {}, "In SimpleFIN Bridge (", h("a", { href: "https://beta-bridge.simplefin.org", target: "_blank", rel: "noopener noreferrer" }, "beta-bridge.simplefin.org"),
+      "), link your banks, then create a setup token for this app."),
+    h("li", {}, "Paste it here right away. It works once; this server exchanges it and stores only an encrypted credential."),
+    h("li", {}, "Check the account types it guessed on the Accounts page."));
+
   view.replaceChildren(h("div", { class: "stack" },
     h("div", { class: "row spread" }, h("h1", {}, "Connections"), syncAll),
     ...connectionCards,
-    h("section", { class: "card stack" },
-      h("h2", {}, connections.length ? "Connect another" : "Connect SimpleFIN"),
-      h("ol", { class: "small muted" },
-        h("li", {}, "In SimpleFIN Bridge (", h("a", { href: "https://beta-bridge.simplefin.org", target: "_blank", rel: "noopener noreferrer" }, "beta-bridge.simplefin.org"),
-          "), link your banks, then create a setup token for this app."),
-        h("li", {}, "Paste it here right away. It works once; this server exchanges it and stores only an encrypted credential."),
-        h("li", {}, "Check the account types it guessed on the Accounts page.")),
-      connectForm),
+    connections.length
+      ? h("section", { class: "card stack" },
+          h("p", { class: "small" }, "You're connected. The connection is saved (encrypted) and survives restarts; "
+            + "you never need to paste a setup token again for it."),
+          h("p", { class: "small muted" }, "Linked a new bank in SimpleFIN Bridge? It's added automatically on the next sync. "
+            + "Press Sync now to get it right away."),
+          h("details", {},
+            h("summary", { class: "small" }, "Connect a second SimpleFIN account"),
+            h("div", { class: "stack details-body" },
+              h("p", { class: "small muted" }, "Only needed for a different SimpleFIN Bridge login (for example a partner's). "
+                + "If you're replacing a connection that needs re-authorizing, connect the new token here, then remove the old one."),
+              steps,
+              connectForm)))
+      : h("section", { class: "card stack" },
+          h("h2", {}, "Connect SimpleFIN"),
+          steps,
+          connectForm),
     h("section", { class: "card" },
       h("header", {}, h("h2", {}, "Recent syncs")),
       runs.length ? h("table", {},
@@ -687,7 +885,7 @@ document.getElementById("logout").addEventListener("click", async () => {
 let resizeTimer;
 window.addEventListener("resize", () => {
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(() => currentRoute() === "overview" && !topbar.hidden && renderOverview().catch(reportError), 200);
+  resizeTimer = setTimeout(() => !topbar.hidden && ({ overview: renderOverview, history: renderHistory }[currentRoute()]?.().catch(reportError)), 200);
 });
 window.addEventListener("hashchange", () => !topbar.hidden && route());
 

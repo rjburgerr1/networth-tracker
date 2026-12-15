@@ -10,7 +10,7 @@ from app import auth as auth_service
 from app import crypto
 from app.config import settings
 from app.db import SessionLocal, init_db
-from app.routers import accounts, auth, connections, networth, sync, widget
+from app.routers import accounts, auth, connections, imports, networth, sync, widget
 from app.scheduler import scheduler
 from app.security import SecurityMiddleware
 
@@ -54,7 +54,7 @@ app = FastAPI(
     docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json",
 )
 app.add_middleware(SecurityMiddleware)
-for r in (auth, accounts, networth, connections, sync, widget):
+for r in (auth, accounts, networth, connections, sync, widget, imports):
     app.include_router(r.router)
 
 
