@@ -103,3 +103,18 @@ class HistoryPoint(BaseModel):
 class HistoryOut(BaseModel):
     currency: str
     points: list[HistoryPoint]
+
+
+class AccountSeries(BaseModel):
+    account_id: int
+    name: str
+    institution: str | None
+    kind: AccountKind
+    type: AccountType
+    values: list[Money | None]
+
+
+class AccountHistoryOut(BaseModel):
+    currency: str
+    dates: list[date]
+    accounts: list[AccountSeries]

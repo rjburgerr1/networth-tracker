@@ -104,3 +104,20 @@ def test_validation(client):
     assert client.post("/api/accounts", json={"name": "", "type": "checking"}).status_code == 422
     assert client.post("/api/accounts", json={"name": "X", "type": "bogus"}).status_code == 422
     assert client.post("/api/accounts/999/balances", json={"balance": "1"}).status_code == 404
+
+
+def test_account_history_series(client):
+    acct = make(client, "Savings", "savings")
+    card = make(client, "Visa", "credit_card")
+    now = datetime.now(UTC)
+    client.post(f"/api/accounts/{acct['id']}/balances", json={"balance": "100", "as_of": (now - timedelta(days=3)).isoformat()})
+    client.post(f"/api/accounts/{acct['id']}/balances", json={"balance": "150", "as_of": (now - timedelta(days=1)).isoformat()})
+    client.post(f"/api/accounts/{card['id']}/balances", json={"balance": "40", "as_of": (now - timedelta(days=2)).isoformat()})
+    r = client.get("/api/networth/history/accounts", params={"days": 5})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert len(body["dates"]) == 5
+    series = {s["name"]: s for s in body["accounts"]}
+    assert [s["kind"] for s in body["accounts"]] == ["asset", "liability"]
+    assert series["Savings"]["values"] == [None, 100, 100, 150, 150]
+    assert series["Visa"]["values"] == [None, None, 40, 40, 40]
