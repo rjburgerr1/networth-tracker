@@ -727,26 +727,62 @@ async function renderSettings() {
         : "Failure alerts are off. Set NETWORTH_ALERT_URL (e.g. an ntfy.sh topic) to get a phone notification when a sync breaks."),
       h("div", {}, testAlert)),
     h("section", { class: "card stack" },
-      h("h2", {}, "Phone widget"),
-      h("p", { class: "small" }, "Show your net worth on an Android home screen. Each phone gets its own read-only key: "
-        + "it can see the totals and nothing else, and you can remove it here at any time."),
+      h("h2", {}, "Phones and wall displays"),
+      h("p", { class: "small" }, "Show your net worth on an Android home screen or a screen on your wall. Each one gets its own "
+        + "read-only key: it can see the totals and nothing else, and you can remove it here at any time."),
       phones.length
         ? h("table", { class: "table" },
-            h("thead", {}, h("tr", {}, h("th", {}, "Phone"), h("th", {}, "Added"), h("th", {}, "Last update"), h("th", {}))),
+            h("thead", {}, h("tr", {}, h("th", {}, "Name"), h("th", {}, "Added"), h("th", {}, "Last update"), h("th", {}))),
             h("tbody", {}, ...phones.map((p) => h("tr", {},
               h("td", {}, p.name),
               h("td", {}, localDate(p.created_at)),
               h("td", {}, p.last_used_at ? timeAgo(p.last_used_at) : "Never"),
               h("td", { class: "num" }, h("button", { type: "button", class: "ghost danger", onclick: () => removePhone(p) }, "Remove"))))))
-        : h("p", { class: "small muted" }, "No phones paired yet."),
-      h("div", {}, h("button", { type: "button", class: "primary", onclick: pairPhone }, "Pair a phone"))),
+        : h("p", { class: "small muted" }, "Nothing paired yet."),
+      h("div", { class: "row" },
+        h("button", { type: "button", class: "primary", onclick: pairPhone }, "Pair a phone"),
+        h("button", { type: "button", onclick: addDisplay }, "Add a wall display"))),
   ));
 
   async function removePhone(p) {
-    const ok = await confirmDialog(`Remove ${p.name}?`, "Its widget will stop updating and show that it needs pairing again.", "Remove", true);
+    const ok = await confirmDialog(`Remove ${p.name}?`, "It will stop updating and show that it needs pairing again.", "Remove", true);
     if (!ok) return;
     try { await api(`/widget/tokens/${p.id}`, { method: "DELETE" }); toast("Phone removed"); renderSettings(); }
     catch (err) { reportError(err); }
+  }
+
+  function addDisplay() {
+    openDialog("Add a wall display", (close) => {
+      const name = h("input", { type: "text", value: "Wall display", maxlength: 80, required: true });
+      const error = h("p", { class: "form-error", role: "alert" });
+      const form = h("form", { class: "stack" },
+        h("label", { class: "field" }, "Name", name),
+        h("p", { class: "small muted" }, "You'll get a link to open on the device that drives the screen: an old tablet, "
+          + "a Fire TV or Chromecast browser, or a Raspberry Pi running Chromium in kiosk mode."),
+        error,
+        h("div", { class: "dialog-actions" },
+          h("button", { type: "button", onclick: () => close() }, "Cancel"),
+          h("button", { type: "submit", class: "primary" }, "Create link")));
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        try {
+          const r = await api("/widget/tokens", { method: "POST", body: { name: name.value } });
+          const link = `${location.origin}/display#k=${r.token}`;
+          const field = h("input", { type: "text", value: link, readonly: true, spellcheck: false });
+          form.replaceWith(h("div", { class: "stack" },
+            h("p", { class: "small" }, "Open this link on the display. It shows your net worth full screen, refreshes every 5 minutes, "
+              + "and keeps the screen awake where the browser allows."),
+            field,
+            h("div", { class: "row" }, h("button", { type: "button", onclick: async () => {
+              try { await navigator.clipboard.writeText(link); toast("Link copied"); } catch { field.select(); }
+            } }, "Copy link")),
+            h("p", { class: "small muted" }, "This link is shown only once. If the display is on another device, use an address "
+              + "that device can reach instead of this one (for example your Tailscale name). Anyone with the link can see your totals until you remove it."),
+            h("div", { class: "dialog-actions" }, h("button", { type: "button", class: "primary", onclick: () => { close(); renderSettings(); } }, "Done"))));
+        } catch (err) { reportError(err, error); }
+      });
+      return form;
+    });
   }
 
   function pairPhone() {

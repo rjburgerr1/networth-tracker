@@ -46,6 +46,16 @@ A home-screen widget that shows your net worth, today's and 30-day change, and a
 
 Each phone gets its own **read-only key**: it can read the totals and nothing else (not accounts, not settings, not your bank connections). Remove a phone under Settings to cut it off. The app can also hide amounts on the widget for when others can see your screen.
 
+## Wall display
+
+A full-screen page for a monitor on your wall: net worth in large type, today's and 30-day change, a 90-day chart, and a warning when a bank connection needs attention. It refreshes every 5 minutes, keeps the screen awake where the browser allows, and shifts slightly every few minutes so nothing burns in.
+
+1. Make the server reachable from the device that drives the screen (same as step 1 for the Android widget).
+2. In the dashboard, open **Settings → Phones and wall displays → Add a wall display** and copy the link. If the display reaches the server at a different address, change the start of the link to that address.
+3. Open the link on the display device: an old Android tablet (Chrome, *Add to Home screen*, "stay awake while charging" in developer options), a Fire TV or Chromecast with a browser or kiosk app, or a Raspberry Pi running `chromium --kiosk --noerrdialogs <link>`.
+
+Like a phone, each display gets its own read-only key that sees only the totals; remove it under Settings to cut it off. The key is in the link's `#` part, which browsers never send to the server; the page saves it and removes it from the address bar.
+
 ## How it behaves
 
 - **Money:** stored as integer cents. **Liabilities are positive amounts owed** (a $500 card balance shows as 500 owed). Net worth = assets − liabilities.
@@ -79,7 +89,7 @@ uv run python -m app.cli logout-all
 
 ## API
 
-Everything the dashboard does goes through a JSON API under `/api` (interactive docs at `/api/docs`). All endpoints except `/api/health`, `/api/auth/*` and `/api/widget/summary` need a signed-in session.
+Everything the dashboard does goes through a JSON API under `/api` (interactive docs at `/api/docs`). All endpoints except `/api/health`, `/api/auth/*`, `/api/widget/summary` and `/api/widget/history` need a signed-in session.
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -100,6 +110,7 @@ Everything the dashboard does goes through a JSON API under `/api` (interactive 
 | GET/POST | `/api/widget/tokens` · DELETE `/api/widget/tokens/{id}` | Paired phones: list / pair (returns key + QR once) / remove |
 | POST | `/api/import/studentaid` | Preview (`apply: false`) or import a Download My Aid Data file |
 | GET | `/api/widget/summary` | Totals for the widget. Uses `Authorization: Bearer nwt_...`, not a session |
+| GET | `/api/widget/history?days=90` | Daily totals for the wall display's chart. Same `nwt_` key |
 
 ## Development
 
