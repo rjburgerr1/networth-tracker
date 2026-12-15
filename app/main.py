@@ -69,3 +69,9 @@ app.mount("/static", StaticFiles(directory=STATIC), name="static")
 @app.get("/", include_in_schema=False)
 def index():
     return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/display", include_in_schema=False)
+def display():
+    """Full-screen wall display. Reads totals with a widget key carried in the URL fragment."""
+    return FileResponse(STATIC / "display.html", headers={"Cache-Control": "no-cache"})

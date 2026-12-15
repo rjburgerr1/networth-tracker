@@ -1,9 +1,10 @@
 """Phone widget API.
 
 The widget authenticates with its own read-only token (Authorization: Bearer
-nwt_...), created and revoked from the dashboard's Settings page. A token can
-read /api/widget/summary and nothing else, so a lost phone exposes only the
-headline numbers, and revoking it cuts that off.
+nwt_...), created and revoked from the dashboard's Settings page. The same
+tokens drive wall displays (/display). A token can read /api/widget/summary
+and /api/widget/history (daily totals only) and nothing else, so a lost phone
+or screen exposes only the headline numbers, and revoking it cuts that off.
 """
 
 import base64
@@ -11,12 +12,13 @@ import hashlib
 import io
 import secrets
 from datetime import UTC, datetime, timedelta
+from datetime import date as date_
 from typing import Annotated
 from urllib.parse import urlencode, urlsplit
 
 import qrcode
 import qrcode.image.svg
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -28,7 +30,8 @@ from app.models import Connection, ConnectionStatus, WidgetToken
 from app.money import as_utc, from_cents
 from app.schemas import Money
 from app.services.freshness import is_stale
-from app.services.networth import net_worth_at
+from app.routers.networth import ZoneQ
+from app.services.networth import net_worth_at, net_worth_history
 
 router = APIRouter(prefix="/api/widget", tags=["widget"])
 SessionDep = Annotated[Session, Depends(get_session)]
@@ -92,6 +95,33 @@ def summary(session: SessionDep, _: Annotated[WidgetToken, Depends(require_widge
         stale_accounts=sum(1 for b in nw.balances + nw.unconverted if is_stale(b.account, now)),
         connection_problems=problems or 0,
         generated_at=now,
+    )
+
+
+class TotalPoint(BaseModel):
+    date: date_
+    net_worth: Money
+
+
+class TotalHistoryOut(BaseModel):
+    currency: str
+    points: list[TotalPoint]
+
+
+@router.get("/history", response_model=TotalHistoryOut)
+def total_history(
+    session: SessionDep,
+    _: Annotated[WidgetToken, Depends(require_widget_token)],
+    zone: ZoneQ,
+    days: Annotated[int, Query(ge=2, le=365)] = 90,
+):
+    """Daily net worth totals for a wall display's chart, by calendar day in tz.
+    No per-account data."""
+    end = datetime.now(zone).date()
+    points = net_worth_history(session, settings.base_currency, end - timedelta(days=days - 1), end, zone)
+    return TotalHistoryOut(
+        currency=settings.base_currency,
+        points=[TotalPoint(date=p.at.date(), net_worth=from_cents(p.net_worth_cents)) for p in points],
     )
 
 

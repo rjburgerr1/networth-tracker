@@ -88,3 +88,40 @@ def test_pairing_rejects_bad_server_url(client):
     for bad in ["ftp://x", "192.168.1.20", "https://x/?a=1", "javascript:alert(1)"]:
         r = client.post("/api/widget/tokens", json={"server_url": bad})
         assert r.status_code == 422, bad
+
+
+def test_history_with_widget_token_has_totals_only(client):
+    acct = make(client, "Savings", "savings")
+    client.post(f"/api/accounts/{acct['id']}/balances",
+                json={"balance": "500", "as_of": (datetime.now(UTC) - timedelta(days=2)).isoformat()})
+    client.post(f"/api/accounts/{acct['id']}/balances", json={"balance": "650"})
+    tok = pair(client)["token"]
+    r = client.get("/api/widget/history", params={"days": 4}, headers={"Authorization": f"Bearer {tok}"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["currency"] == "USD"
+    assert [p["net_worth"] for p in body["points"]] == [0, 500, 500, 650]
+    assert set(body["points"][0]) == {"date", "net_worth"}  # no per-account data
+    assert r.headers["cache-control"] == "no-store"
+
+
+def test_history_needs_a_widget_token(client):
+    assert client.get("/api/widget/history").status_code == 401
+    tok = pair(client)["token"]
+    assert client.get("/api/widget/history", params={"days": 1},
+                      headers={"Authorization": f"Bearer {tok}"}).status_code == 422
+
+
+def test_display_page_is_served_with_strict_csp(anon_client):
+    r = anon_client.get("/display")
+    assert r.status_code == 200
+    assert "/static/display.js" in r.text
+    assert "script-src 'self'" in r.headers["content-security-policy"]
+
+
+def test_history_rejects_unknown_time_zone_for_widget(client):
+    tok = pair(client)["token"]
+    r = client.get("/api/widget/history", params={"tz": "Mars/Olympus"}, headers={"Authorization": f"Bearer {tok}"})
+    assert r.status_code == 422
+    ok = client.get("/api/widget/history", params={"tz": "America/New_York"}, headers={"Authorization": f"Bearer {tok}"})
+    assert ok.status_code == 200
