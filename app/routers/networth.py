@@ -1,0 +1,70 @@
+from datetime import UTC, datetime, timedelta
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.auth import require_auth
+from app.config import settings
+from app.db import get_session
+from app.models import BalanceSnapshot, Connection
+from app.money import as_utc, from_cents
+from app.services.freshness import is_stale
+from app.schemas import AccountBalanceOut, HistoryOut, HistoryPoint, NetWorthOut
+from app.services.networth import AccountBalance, net_worth_at, net_worth_history
+
+router = APIRouter(prefix="/api/networth", tags=["networth"], dependencies=[Depends(require_auth)])
+SessionDep = Annotated[Session, Depends(get_session)]
+
+
+def _ab(ab: AccountBalance) -> AccountBalanceOut:
+    a = ab.account
+    return AccountBalanceOut(
+        account_id=a.id, name=a.name, kind=a.kind, type=a.type, currency=a.currency,
+        balance=from_cents(ab.balance_cents), as_of=ab.as_of,
+    )
+
+
+@router.get("", response_model=NetWorthOut)
+def get_net_worth(session: SessionDep, at: datetime | None = None):
+    nw = net_worth_at(session, settings.base_currency, at)
+    return NetWorthOut(
+        at=nw.at,
+        currency=nw.currency,
+        net_worth=from_cents(nw.net_worth_cents),
+        assets=from_cents(nw.assets_cents),
+        liabilities=from_cents(nw.liabilities_cents),
+        by_type={k: from_cents(v) for k, v in nw.by_type_cents.items()},
+        accounts=[_ab(b) for b in nw.balances],
+        unconverted=[_ab(b) for b in nw.unconverted],
+        accounts_without_balance=[a.id for a in nw.no_balance],
+        stale_account_ids=[b.account.id for b in nw.balances + nw.unconverted if is_stale(b.account)],
+        last_synced_at=as_utc(last) if (last := session.scalar(select(func.max(Connection.last_synced_at)))) else None,
+    )
+
+
+@router.get("/history", response_model=HistoryOut)
+def get_history(
+    session: SessionDep,
+    days: Annotated[int, Query(ge=1, le=3650)] = 90,
+    all: Annotated[bool, Query(description="From the first recorded balance; overrides days")] = False,
+):
+    end = datetime.now(UTC).date()
+    start = end - timedelta(days=days - 1)
+    if all:
+        first = session.scalar(select(func.min(BalanceSnapshot.as_of)))
+        start = max(as_utc(first).date(), end - timedelta(days=3649)) if first else end
+    points = net_worth_history(session, settings.base_currency, start, end)
+    return HistoryOut(
+        currency=settings.base_currency,
+        points=[
+            HistoryPoint(
+                date=p.at.date(),
+                net_worth=from_cents(p.net_worth_cents),
+                assets=from_cents(p.assets_cents),
+                liabilities=from_cents(p.liabilities_cents),
+            )
+            for p in points
+        ],
+    )

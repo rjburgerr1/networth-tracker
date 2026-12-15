@@ -1,0 +1,18 @@
+# Python / tooling
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Your data and secrets: never commit these
+data/
+.env
+*.db
+*.db-shm
+*.db-wal
+*.key
+
+# Local editor / agent settings
+.claude/
+.vscode/
+.idea/
