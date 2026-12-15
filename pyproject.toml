@@ -1,6 +1,7 @@
 [project]
 name = "networth"
 version = "0.1.0"
+license = "MIT"
 description = "Personal net worth tracker"
 requires-python = ">=3.12"
 dependencies = [

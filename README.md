@@ -91,3 +91,7 @@ uv run pytest
 - `app/auth.py`, `app/security.py`: sign-in, sessions, headers
 - `app/scheduler.py`: background jobs
 - `app/static/`: the dashboard (plain HTML/CSS/JS, no build step)
+
+## License
+
+MIT. See [LICENSE](LICENSE).
