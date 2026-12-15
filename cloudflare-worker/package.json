@@ -1,0 +1,13 @@
+{
+  "name": "networth-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler d1 migrations apply networth --remote && wrangler deploy",
+    "db:local": "wrangler d1 migrations apply networth --local"
+  },
+  "devDependencies": {
+    "wrangler": "^4.50.0"
+  }
+}

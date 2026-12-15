@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Net Worth · Admin</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+  <section id="login" class="card" hidden>
+    <h1>Net Worth</h1>
+    <form id="login-form">
+      <input id="password" type="password" placeholder="Admin password" autocomplete="current-password" required>
+      <button type="submit">Sign in</button>
+    </form>
+    <p id="login-error" class="status"></p>
+  </section>
+
+  <div id="app" hidden>
+    <header class="card total-card">
+      <p class="label">Net worth</p>
+      <p id="total" class="total">–</p>
+      <p id="changes" class="muted"></p>
+      <ul id="warnings" class="warnings"></ul>
+      <p id="status" class="status" hidden></p>
+      <div class="row center">
+        <button type="button" id="sync">Sync now</button>
+        <a class="button secondary" href="/display" target="_blank" rel="noopener">Open wall display</a>
+        <button type="button" id="logout" class="secondary">Sign out</button>
+      </div>
+    </header>
+
+    <section class="card">
+      <h2>Accounts from SimpleFIN</h2>
+      <p class="muted small">Exclude leaves an account out of the total. Flip changes its sign if a debt shows as a positive number. Accounts not in USD are left out automatically.</p>
+      <ul id="accounts" class="list"></ul>
+    </section>
+
+    <section class="card">
+      <h2>Manual debits and credits</h2>
+      <p class="muted small">Positive adds to net worth (a car, cash, money owed to you). Negative subtracts (a loan, money you owe).</p>
+      <form id="manual-form" class="row">
+        <input id="manual-name" placeholder="Name, e.g. Car" required maxlength="60">
+        <input id="manual-amount" placeholder="Amount, e.g. -1200" required inputmode="decimal">
+        <button type="submit">Add</button>
+      </form>
+      <ul id="manual" class="list"></ul>
+    </section>
+
+    <section class="card">
+      <h2>Wall displays and phones</h2>
+      <p class="muted small">Each display or phone gets its own read-only key. It can see the totals and nothing else. Remove a key to cut that device off.</p>
+      <form id="key-form" class="row">
+        <input id="key-name" placeholder="Name, e.g. Living room monitor" maxlength="40">
+        <button type="submit">Create key</button>
+      </form>
+      <div id="new-key" class="secret" hidden></div>
+      <ul id="keys" class="list"></ul>
+    </section>
+
+    <section class="card">
+      <h2>SimpleFIN connection</h2>
+      <p id="conn-state" class="muted"></p>
+      <p class="small">Get a setup token at <a href="https://beta-bridge.simplefin.org" target="_blank" rel="noopener noreferrer">SimpleFIN Bridge</a>. It works only once. The resulting access URL is stored encrypted on your Worker and never shown again.</p>
+      <textarea id="token" rows="3" placeholder="Paste a setup token" spellcheck="false" autocomplete="off"></textarea>
+      <div class="row">
+        <button type="button" id="connect">Connect</button>
+        <button type="button" id="disconnect" class="danger">Forget connection</button>
+      </div>
+      <details>
+        <summary class="small">Recent syncs</summary>
+        <ul id="log" class="list small"></ul>
+      </details>
+    </section>
+  </div>
+</main>
+<script src="/admin.js"></script>
+</body>
+</html>

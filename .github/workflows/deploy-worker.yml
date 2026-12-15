@@ -1,0 +1,99 @@
+name: Deploy Cloudflare Worker
+
+# Deploys the optional serverless version in cloudflare-worker/. It does nothing
+# until the repository has the Cloudflare secrets below, so the Python app's
+# users can ignore it.
+
+on:
+  push:
+    branches: [main]
+    paths: ["cloudflare-worker/**", ".github/workflows/deploy-worker.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-worker
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cloudflare-worker
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - name: Check secrets
+        id: secrets
+        working-directory: .
+        env:
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          APP_SECRET: ${{ secrets.APP_SECRET }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] && [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            echo "::notice::Cloudflare Worker not configured in this repo; skipping deploy."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          missing=""
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || missing="$missing CLOUDFLARE_API_TOKEN"
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || missing="$missing CLOUDFLARE_ACCOUNT_ID"
+          [ -n "$ADMIN_PASSWORD" ] || missing="$missing ADMIN_PASSWORD"
+          [ ${#APP_SECRET} -ge 24 ] || missing="$missing APP_SECRET(24+ chars)"
+          if [ -n "$missing" ]; then
+            echo "::error::Add these repository secrets (Settings > Secrets and variables > Actions):$missing"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+        if: steps.secrets.outputs.skip != 'true'
+
+      - uses: actions/setup-node@v6
+        if: steps.secrets.outputs.skip != 'true'
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: cloudflare-worker/package-lock.json
+
+      - run: npm ci
+        if: steps.secrets.outputs.skip != 'true'
+
+      # Finds the "networth" D1 database (creating it on the first run) and puts its id
+      # into the config for this deploy only, so nobody has to edit wrangler.jsonc.
+      - name: Find or create the D1 database
+        if: steps.secrets.outputs.skip != 'true'
+        run: |
+          find_db='let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const db=JSON.parse(s).find(d=>d.name==="networth");process.stdout.write(db?db.uuid:"")})'
+          id=$(npx wrangler d1 list --json | node -e "$find_db")
+          if [ -z "$id" ]; then
+            npx wrangler d1 create networth
+            id=$(npx wrangler d1 list --json | node -e "$find_db")
+          fi
+          echo "Using D1 database $id"
+          sed -i "s/REPLACE_WITH_YOUR_D1_DATABASE_ID/$id/" wrangler.jsonc
+
+      - name: Apply database migrations
+        if: steps.secrets.outputs.skip != 'true'
+        run: npx wrangler d1 migrations apply networth --remote
+
+      - name: Deploy
+        if: steps.secrets.outputs.skip != 'true'
+        run: npx wrangler deploy
+
+      - name: Set Worker secrets
+        if: steps.secrets.outputs.skip != 'true'
+        env:
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          APP_SECRET: ${{ secrets.APP_SECRET }}
+          SIMPLEFIN_ACCESS_URL: ${{ secrets.SIMPLEFIN_ACCESS_URL }}
+        run: |
+          node -e '
+            const s = { ADMIN_PASSWORD: process.env.ADMIN_PASSWORD, APP_SECRET: process.env.APP_SECRET };
+            if (process.env.SIMPLEFIN_ACCESS_URL) s.SIMPLEFIN_ACCESS_URL = process.env.SIMPLEFIN_ACCESS_URL;
+            process.stdout.write(JSON.stringify(s));
+          ' | npx wrangler secret bulk

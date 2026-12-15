@@ -2,6 +2,8 @@
 
 A self-hosted net worth tracker. It pulls bank and card balances from SimpleFIN, lets you add anything else by hand, and shows your net worth and its history in a dashboard. Each person runs their own copy with their own SimpleFIN account; nothing is shared between installs.
 
+Prefer not to keep a computer running? [`cloudflare-worker/`](cloudflare-worker/README.md) is a separate serverless version that runs on Cloudflare's free plan and drives a wall display.
+
 ## First-time setup
 
 ```powershell

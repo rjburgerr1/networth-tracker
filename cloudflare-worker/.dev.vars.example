@@ -1,0 +1,5 @@
+# Copy to .dev.vars for `npm run dev`. In production set these with `npx wrangler secret put NAME`.
+ADMIN_PASSWORD=choose-a-long-password
+APP_SECRET=replace-with-output-of-openssl-rand-base64-32
+# Optional: skip the setup-token step by providing the access URL directly.
+# SIMPLEFIN_ACCESS_URL=https://user:pass@beta-bridge.simplefin.org/simplefin
