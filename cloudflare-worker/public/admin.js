@@ -141,7 +141,7 @@ $("key-form").addEventListener("submit", (ev) => {
     box.replaceChildren(
       el("p", {}, `Key for "${name}". It is shown only once. Anyone with it can see your totals, so don't share it.`),
       el("p", {}, el("b", {}, "Wall display: "), "open this link on the screen"), el("div", {}, displayLink),
-      el("p", {}, el("b", {}, "Android app: "), "paste this into the app"), el("div", {}, `${location.origin}#k=${key}`),
+      el("p", {}, el("b", {}, "Other apps: "), "the read key on its own"), el("div", {}, key),
     );
     box.hidden = false;
     await load();

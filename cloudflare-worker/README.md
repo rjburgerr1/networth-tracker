@@ -20,12 +20,14 @@ Ported from Parker's networth-widget project, where it runs today.
 
 ## Set it up from GitHub (no installs)
 
+Do this in **your own copy of the repo** (a fork, or your own repository): the workflow deploys to whichever Cloudflare account the repo's secrets belong to, so two people can't each deploy their own Worker from one repo.
+
 The **Deploy Cloudflare Worker** workflow (`.github/workflows/deploy-worker.yml`) deploys on every push to `main` that changes this folder. Until the secrets below exist it skips itself, so it doesn't affect the Python app. It creates the D1 database on the first run.
 
 1. In Cloudflare, create an API token: **My Profile → API Tokens → Create Token → "Edit Cloudflare Workers"** template, then **add a permission: Account → D1 → Edit**. Your **Account ID** is on the Workers & Pages overview page.
 2. In the repo: **Settings → Secrets and variables → Actions**, add `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `ADMIN_PASSWORD` (a long password for the admin page) and `APP_SECRET` (32+ random characters; never change it later, it encrypts your stored SimpleFIN connection).
 3. **Actions → Deploy Cloudflare Worker → Run workflow**. The "Deploy" step prints your address.
-4. Change `TIMEZONE` in `wrangler.jsonc` if you're not on Central time. It decides when "today" starts.
+4. If you're not on Central time, add a repository **variable** (same page, **Variables** tab) named `TIMEZONE`, e.g. `America/New_York`, and run the workflow again. It decides when "today" starts.
 5. Open the address, sign in, and paste a **SimpleFIN setup token** under **SimpleFIN connection**. The first sync runs right away. Then add any manual debits and credits.
 
 ## Set it up from your computer
@@ -39,7 +41,7 @@ npx wrangler login
 npx wrangler d1 create networth          # paste the printed database_id into wrangler.jsonc
 npx wrangler secret put ADMIN_PASSWORD
 npx wrangler secret put APP_SECRET        # e.g. the output of: openssl rand -base64 32
-npm run deploy
+npm run deploy                            # not on Central time? npm run deploy -- --var TIMEZONE:America/New_York
 ```
 
 To update later: pull and run `npm run deploy` again (database changes apply automatically).
@@ -51,7 +53,7 @@ To update later: pull and run `npm run deploy` again (database changes apply aut
 
 The page refreshes every 5 minutes, keeps the screen awake where the browser allows, and shifts slightly every few minutes so nothing burns in. The key is in the link's `#` part, which browsers never send to servers.
 
-The Android widget in this repo's `android/` folder talks to the Python server, not to the Worker.
+The Android widget in this repo's `android/` folder talks to the Python server, not to the Worker. The admin page also shows the bare read key, for any other client you write against `/api/summary`.
 
 ## Security
 

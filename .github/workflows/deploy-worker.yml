@@ -81,9 +81,18 @@ jobs:
         if: steps.secrets.outputs.skip != 'true'
         run: npx wrangler d1 migrations apply networth --remote
 
+      # The repository variable TIMEZONE (an IANA name such as America/New_York)
+      # overrides the default in wrangler.jsonc, so each copy can set its own.
       - name: Deploy
         if: steps.secrets.outputs.skip != 'true'
-        run: npx wrangler deploy
+        env:
+          TIMEZONE: ${{ vars.TIMEZONE }}
+        run: |
+          if [ -n "$TIMEZONE" ]; then
+            npx wrangler deploy --var "TIMEZONE:$TIMEZONE"
+          else
+            npx wrangler deploy
+          fi
 
       - name: Set Worker secrets
         if: steps.secrets.outputs.skip != 'true'
