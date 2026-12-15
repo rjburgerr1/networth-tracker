@@ -107,6 +107,8 @@ Everything the dashboard does goes through a JSON API under `/api` (interactive 
 uv run pytest
 ```
 
+GitHub Actions runs the tests on every push to `main` and every pull request (`.github/workflows/tests.yml`).
+
 - `app/models.py`: tables
 - `app/services/`: net worth, sync, type guessing, staleness, alerts
 - `app/providers/`: data sources (`simplefin.py`); new sources go here
