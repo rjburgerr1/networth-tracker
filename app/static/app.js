@@ -145,6 +145,9 @@ async function showSetup() {
 
 // ---------- Overview ----------
 
+// History days follow the browser's calendar, not the server's UTC clock.
+const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+
 let historyRange = localStorage.getItem("historyRange") || "90";
 let showHistoryTable = false;
 
@@ -159,7 +162,8 @@ function deltaText(current, past, currency) {
 
 async function renderOverview() {
   view.classList.add("loading");
-  const historyQuery = historyRange === "all" ? { all: true } : { days: historyRange };
+  const tz = browserZone();
+  const historyQuery = historyRange === "all" ? { all: true, tz } : { days: historyRange, tz };
   const [nw, history, connections] = await Promise.all([
     api("/networth"), api("/networth/history", { query: historyQuery }), api("/connections"),
   ]);
@@ -242,7 +246,7 @@ let trendRange = localStorage.getItem("trendRange") || "90";
 let showTrendTable = false;
 
 async function renderHistory() {
-  const query = trendRange === "all" ? { all: true } : { days: trendRange };
+  const query = trendRange === "all" ? { all: true, tz: browserZone() } : { days: trendRange, tz: browserZone() };
   const [hist, acc] = await Promise.all([api("/networth/history", { query }), api("/networth/history/accounts", { query })]);
   const cur = acc.currency;
 

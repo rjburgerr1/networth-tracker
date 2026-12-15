@@ -121,3 +121,28 @@ def test_account_history_series(client):
     assert [s["kind"] for s in body["accounts"]] == ["asset", "liability"]
     assert series["Savings"]["values"] == [None, 100, 100, 150, 150]
     assert series["Visa"]["values"] == [None, None, 40, 40, 40]
+
+
+def test_history_days_follow_requested_time_zone(client):
+    from zoneinfo import ZoneInfo
+
+    acct = make(client, "Checking", "checking")
+    la = ZoneInfo("America/Los_Angeles")
+    today_la = datetime.now(la).date()
+    # 8 PM Los Angeles time yesterday is already the next day in UTC.
+    evening = datetime.combine(today_la - timedelta(days=1), datetime.min.time(), tzinfo=la) + timedelta(hours=20)
+    client.post(f"/api/accounts/{acct['id']}/balances", json={"balance": "100", "as_of": evening.isoformat()})
+
+    local = client.get("/api/networth/history", params={"days": 3, "tz": "America/Los_Angeles"}).json()["points"]
+    assert [p["date"] for p in local] == [(today_la - timedelta(days=d)).isoformat() for d in (2, 1, 0)]
+    assert [p["net_worth"] for p in local] == [0, 100, 100]
+
+    utc = client.get("/api/networth/history", params={"days": 3}).json()["points"]
+    by_date = {p["date"]: p["net_worth"] for p in utc}
+    assert by_date.get((today_la - timedelta(days=1)).isoformat(), 0) == 0  # counted on the next UTC day
+
+
+def test_history_rejects_unknown_time_zone(client):
+    for tz in ("Mars/Olympus", "../etc/passwd", ""):
+        assert client.get("/api/networth/history", params={"tz": tz}).status_code == 422
+        assert client.get("/api/networth/history/accounts", params={"tz": tz}).status_code == 422

@@ -8,7 +8,7 @@ added (Phase 3 price service).
 
 from bisect import bisect_right
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta, tzinfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -93,14 +93,18 @@ def net_worth_at(session: Session, base_currency: str, at: datetime | None = Non
     return _compute(accounts, snaps, _times(snaps), at, base_currency)
 
 
-def net_worth_history(session: Session, base_currency: str, start: date, end: date) -> list[NetWorth]:
-    """One point per day, valued at the end of that day (UTC)."""
+def net_worth_history(
+    session: Session, base_currency: str, start: date, end: date, tz: tzinfo = UTC
+) -> list[NetWorth]:
+    """One point per calendar day in tz, valued at the end of that day there."""
     accounts, snaps = _load(session)
     times = _times(snaps)
     points = []
     day = start
     while day <= end:
-        end_of_day = datetime.combine(day + timedelta(days=1), time.min, tzinfo=UTC) - timedelta(microseconds=1)
+        # Midnight in tz, then back 1us. Done in UTC so DST-length days come out right.
+        next_midnight = datetime.combine(day + timedelta(days=1), time.min, tzinfo=tz).astimezone(UTC)
+        end_of_day = (next_midnight - timedelta(microseconds=1)).astimezone(tz)
         points.append(_compute(accounts, snaps, times, end_of_day, base_currency))
         day += timedelta(days=1)
     return points
