@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Net Worth</title>
+  <link rel="stylesheet" href="/display.css">
+</head>
+<body>
+  <div id="stage">
+    <p class="label">NET WORTH</p>
+    <p id="total" class="total">–</p>
+    <div class="changes">
+      <span><small>Today</small><b id="today">–</b></span>
+      <span><small>30 days</small><b id="month">–</b></span>
+    </div>
+    <svg id="chart" viewBox="0 0 1000 220" preserveAspectRatio="none" aria-hidden="true"></svg>
+    <p id="warning" class="warning" hidden></p>
+    <p id="updated" class="updated"></p>
+  </div>
+  <div id="pair" hidden>
+    <p>This display isn't paired yet.</p>
+    <p class="small">In the admin page, create a key under "Wall displays and phones" and open the display link it gives you on this screen.</p>
+  </div>
+<script src="/display.js"></script>
+</body>
+</html>

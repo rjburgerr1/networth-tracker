@@ -1,0 +1,28 @@
+{
+  // Cloudflare Worker for the net worth wall monitor and Android widget.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "networth",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "networth",
+      // Replace with the id printed by: npx wrangler d1 create networth
+      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Pull balances from SimpleFIN every 2 hours (12 a day; SimpleFIN asks for 24 or fewer).
+  "triggers": { "crons": ["7 */2 * * *"] },
+  "vars": {
+    // Used to decide where "today" starts for daily change and history.
+    "TIMEZONE": "America/Chicago"
+  },
+  "observability": { "enabled": true }
+}
