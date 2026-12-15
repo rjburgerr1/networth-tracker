@@ -1,7 +1,8 @@
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -48,19 +49,32 @@ DaysQ = Annotated[int, Query(ge=1, le=3650)]
 AllQ = Annotated[bool, Query(description="From the first recorded balance; overrides days")]
 
 
-def _range(session: Session, days: int, all: bool) -> tuple[date, date]:
-    end = datetime.now(UTC).date()
+def _zone(
+    tz: Annotated[str, Query(max_length=64, description="IANA time zone whose calendar days the points follow, "
+                             "e.g. America/Chicago. The dashboard sends the browser's zone.")] = "UTC",
+) -> ZoneInfo:
+    try:
+        return ZoneInfo(tz)
+    except (ZoneInfoNotFoundError, ValueError) as e:
+        raise HTTPException(422, "Unknown time zone") from e
+
+
+ZoneQ = Annotated[ZoneInfo, Depends(_zone)]
+
+
+def _range(session: Session, days: int, all: bool, zone: ZoneInfo) -> tuple[date, date]:
+    end = datetime.now(zone).date()
     start = end - timedelta(days=days - 1)
     if all:
         first = session.scalar(select(func.min(BalanceSnapshot.as_of)))
-        start = max(as_utc(first).date(), end - timedelta(days=3649)) if first else end
+        start = max(as_utc(first).astimezone(zone).date(), end - timedelta(days=3649)) if first else end
     return start, end
 
 
 @router.get("/history", response_model=HistoryOut)
-def get_history(session: SessionDep, days: DaysQ = 90, all: AllQ = False):
-    start, end = _range(session, days, all)
-    points = net_worth_history(session, settings.base_currency, start, end)
+def get_history(session: SessionDep, zone: ZoneQ, days: DaysQ = 90, all: AllQ = False):
+    start, end = _range(session, days, all, zone)
+    points = net_worth_history(session, settings.base_currency, start, end, zone)
     return HistoryOut(
         currency=settings.base_currency,
         points=[
@@ -76,11 +90,11 @@ def get_history(session: SessionDep, days: DaysQ = 90, all: AllQ = False):
 
 
 @router.get("/history/accounts", response_model=AccountHistoryOut)
-def get_account_history(session: SessionDep, days: DaysQ = 90, all: AllQ = False):
+def get_account_history(session: SessionDep, zone: ZoneQ, days: DaysQ = 90, all: AllQ = False):
     """Each account's balance at the end of every day in the range (null before
     its first balance). Liabilities are amounts owed, as everywhere else."""
-    start, end = _range(session, days, all)
-    points = net_worth_history(session, settings.base_currency, start, end)
+    start, end = _range(session, days, all, zone)
+    points = net_worth_history(session, settings.base_currency, start, end, zone)
     series: dict[int, AccountSeries] = {}
     for i, p in enumerate(points):
         for b in p.balances:

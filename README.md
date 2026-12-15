@@ -90,7 +90,7 @@ Everything the dashboard does goes through a JSON API under `/api` (interactive 
 | GET/POST | `/api/accounts/{id}/balances` | Balance history / record a balance |
 | DELETE | `/api/accounts/{id}/balances/{snapshot_id}` | Remove a wrong entry |
 | GET | `/api/networth?at=...` | Current (or past) net worth with breakdown |
-| GET | `/api/networth/history?days=90` or `?all=true` | Daily series |
+| GET | `/api/networth/history` · `/history/accounts` with `?days=90` or `?all=true`, optional `&tz=America/Chicago` | Daily series (days follow `tz`, default UTC) |
 | GET | `/api/connections` | Linked providers, status, errors |
 | POST | `/api/connections/simplefin` | Claim a setup token and sync |
 | POST | `/api/connections/sync?force=` · `/api/connections/{id}/sync` | Sync now |
