@@ -1,32 +1,30 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.plugin.compose")
+    id("org.jetbrains.kotlin.android")
 }
 
 android {
-    namespace = "app.networthtracker.widget"
-    compileSdk {
-        version = release(37) { minorApiLevel = 2 }
-    }
+    namespace = "com.networth.widget"
+    compileSdk = 35
 
     defaultConfig {
-        applicationId = "app.networthtracker.widget"
+        applicationId = "com.networth.widget"
         minSdk = 26
-        targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        targetSdk = 35
+        versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
+        versionName = System.getenv("VERSION_NAME") ?: "0.1.0"
     }
 
-    // Release signing comes from environment variables (set as GitHub secrets in CI).
-    // Without them the release APK is signed with this machine's debug key.
-    val keystore = System.getenv("NW_KEYSTORE_FILE")
+    // Release signing comes from CI secrets. Without them the release build is left unsigned
+    // and CI publishes the debug build instead.
+    val ksPath = System.getenv("SIGNING_KEYSTORE_PATH")
     signingConfigs {
-        if (keystore != null) {
+        if (ksPath != null) {
             create("release") {
-                storeFile = file(keystore)
-                storePassword = System.getenv("NW_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("NW_KEY_ALIAS")
-                keyPassword = System.getenv("NW_KEY_PASSWORD")
+                storeFile = file(ksPath)
+                storePassword = System.getenv("SIGNING_STORE_PASSWORD")
+                keyAlias = System.getenv("SIGNING_KEY_ALIAS")
+                keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
             }
         }
     }
@@ -34,9 +32,8 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (ksPath != null) signingConfig = signingConfigs.getByName("release")
         }
     }
 
@@ -44,19 +41,13 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-
-    buildFeatures {
-        compose = true
+    kotlinOptions {
+        jvmTarget = "17"
     }
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
-    implementation(composeBom)
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.activity:activity-compose:1.13.0")
-    implementation("androidx.core:core-ktx:1.19.1")
-    implementation("androidx.glance:glance-appwidget:1.2.0")
-    implementation("androidx.work:work-runtime-ktx:2.12.0")
+    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
 }
