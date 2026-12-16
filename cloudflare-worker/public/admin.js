@@ -95,6 +95,17 @@ async function load() {
     ));
   }
 
+  const w = sum.weather;
+  $("weather-state").replaceChildren();
+  if (s.location) {
+    const swatch = el("span", { class: "swatch" });
+    if (w) swatch.style.backgroundImage = `linear-gradient(90deg, ${w.colors[0]}, ${w.colors[1]})`;
+    $("weather-state").append(swatch, ` ${s.location.name}` + (w ? `: ${w.temp_f}°F, ${w.condition}` : " (weather not loaded yet)"));
+  } else {
+    $("weather-state").textContent = "Off. Set a location to turn it on.";
+  }
+  $("clear-location").hidden = !s.location;
+
   $("conn-state").textContent = s.connected
     ? (s.connected_via_secret ? "Connected through the SIMPLEFIN_ACCESS_URL secret." : "Connected. The access URL is stored encrypted on your Worker.")
     : "Not connected.";
@@ -147,6 +158,19 @@ $("key-form").addEventListener("submit", (ev) => {
     await load();
   });
 });
+
+$("location-form").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  guarded(async () => {
+    await call("POST", "/api/location", { query: $("location").value });
+    $("location").value = "";
+    await load();
+  });
+});
+
+$("clear-location").addEventListener("click", () => guarded(async () => {
+  await call("DELETE", "/api/location"); load();
+}));
 
 $("connect").addEventListener("click", () => guarded(async () => {
   const token = $("token").value.trim();

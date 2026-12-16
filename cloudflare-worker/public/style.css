@@ -47,3 +47,4 @@ button:disabled { opacity: .5; cursor: default; }
           padding: 10px; border-radius: 8px; margin: 8px 0; }
 .secret p { margin: 4px 0 8px; font-family: system-ui, sans-serif; }
 a { color: var(--accent); }
+.swatch { display: inline-block; width: 48px; height: 14px; border-radius: 7px; vertical-align: middle; background: var(--line); }
