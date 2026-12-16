@@ -18,6 +18,10 @@ Ported from Parker's networth-widget project, where it runs today.
 - **Warnings** when a bank connection needs signing in again, when SimpleFIN hasn't synced in 12 hours, or when an account hasn't updated in 3+ days.
 - Accounts not in US dollars (for example crypto that SimpleFIN reports in coins) are listed but left out of the total.
 
+## Weather colors
+
+In the admin page under **Weather colors**, enter your city (`Minneapolis, MN`) or ZIP. The big number on the wall display is then shaded by the local weather: icy blue when it's cold, through pale gold to orange and red as it gets hotter, blending into a second color for sun, clear night, clouds, fog, rain, snow or storms. Weather comes from [Open-Meteo](https://open-meteo.com) (free, no API key) and is checked at most every 15 minutes. `/api/summary` includes the two colors as `weather.colors`, for any other client. Turn it off to go back to plain white.
+
 ## Set it up from GitHub (no installs)
 
 Do this in **your own copy of the repo** (a fork, or your own repository): the workflow deploys to whichever Cloudflare account the repo's secrets belong to, so two people can't each deploy their own Worker from one repo.

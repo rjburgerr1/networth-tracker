@@ -61,6 +61,17 @@
     </section>
 
     <section class="card">
+      <h2>Weather colors</h2>
+      <p class="muted small">The big number on the wall display and phone widget is shaded by your local weather: icy blue when it's cold, gold to red as it warms up, with a second color for sun, clouds, rain, snow or storms.</p>
+      <p id="weather-state" class="small"></p>
+      <form id="location-form" class="row">
+        <input id="location" placeholder="City, ST or ZIP, e.g. Minneapolis, MN" maxlength="80">
+        <button type="submit">Set location</button>
+        <button type="button" id="clear-location" class="secondary">Turn off</button>
+      </form>
+    </section>
+
+    <section class="card">
       <h2>SimpleFIN connection</h2>
       <p id="conn-state" class="muted"></p>
       <p class="small">Get a setup token at <a href="https://beta-bridge.simplefin.org" target="_blank" rel="noopener noreferrer">SimpleFIN Bridge</a>. It works only once. The resulting access URL is stored encrypted on your Worker and never shown again.</p>
