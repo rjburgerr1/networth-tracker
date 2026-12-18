@@ -59,22 +59,11 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.total).apply {
             text = s?.let { Store.money(it.totalCents) } ?: "–"
             setTextColor(if (s != null && s.totalCents < 0) Color.parseColor("#B91C1C") else totalColor)
-            val colors = s?.weatherColors
-            paint.shader = if (colors == null) null else {
-                val w = paint.measureText(text.toString()).coerceAtLeast(1f)
-                android.graphics.LinearGradient(0f, 0f, w, 0f,
-                    Color.parseColor(colors[0]), Color.parseColor(colors[1]), android.graphics.Shader.TileMode.CLAMP)
-            }
-            // Pale weather colors need a dark background to read well.
-            setBackgroundColor(if (colors == null) Color.TRANSPARENT else Color.parseColor("#181B21"))
-            invalidate()
         }
         findViewById<TextView>(R.id.changes).text =
             s?.let { "Today ${Store.change(it.todayCents)}   ·   30 days ${Store.change(it.monthCents)}" } ?: ""
-        findViewById<TextView>(R.id.updated).text = listOfNotNull(
-            s?.weatherLabel,
-            s?.lastSyncOk?.let { "Balances synced " + DateUtils.getRelativeTimeSpanString(it * 1000) },
-        ).joinToString("  ·  ")
+        findViewById<TextView>(R.id.updated).text =
+            s?.lastSyncOk?.let { "Balances synced " + DateUtils.getRelativeTimeSpanString(it * 1000) } ?: ""
         findViewById<TextView>(R.id.warnings).apply {
             val w = s?.warnings.orEmpty()
             text = w.joinToString("\n") { "⚠ $it" }

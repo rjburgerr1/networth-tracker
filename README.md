@@ -62,10 +62,6 @@ npx wrangler d1 create networth         # prints a database_id
 
 To update later: `git pull` and `npm run deploy` again (new database changes are applied automatically).
 
-## Weather colors
-
-In the admin page under **Weather colors**, enter your city (`Minneapolis, MN`) or ZIP. The big number on the wall display, phone app and widget is then shaded by the local weather: icy blue when it's cold, through pale gold to orange and red as it gets hotter, blending into a second color for sun, clear night, clouds, fog, rain, snow or storms. Weather comes from [Open-Meteo](https://open-meteo.com) (free, no API key) and is checked at most every 15 minutes. Turn it off to go back to plain white.
-
 ## Put it on a wall monitor
 
 1. In the admin page, under **Wall displays and phones**, create a key named after the screen.
