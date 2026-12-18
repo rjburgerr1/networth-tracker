@@ -35,15 +35,6 @@
             android:textSize="24sp"
             android:textStyle="bold" />
 
-        <ImageView
-            android:id="@+id/widget_total_img"
-            android:layout_width="wrap_content"
-            android:layout_height="32dp"
-            android:adjustViewBounds="true"
-            android:contentDescription="Net worth"
-            android:scaleType="fitStart"
-            android:visibility="gone" />
-
         <TextView
             android:id="@+id/widget_changes"
             android:layout_width="wrap_content"

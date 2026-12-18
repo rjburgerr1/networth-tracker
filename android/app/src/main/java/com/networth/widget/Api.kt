@@ -12,9 +12,6 @@ data class Summary(
     val monthCents: Long?,
     val lastSyncOk: Long?,
     val warnings: List<String>,
-    /** Two #rrggbb colors from the local weather, or null when no location is set. */
-    val weatherColors: List<String>? = null,
-    val weatherLabel: String? = null,
 )
 
 data class Pairing(val server: String, val key: String)
@@ -61,20 +58,12 @@ object Api {
         val o = JSONObject(body)
         fun optLong(name: String): Long? = if (o.isNull(name) || !o.has(name)) null else o.getLong(name)
         val w = o.optJSONArray("warnings")
-        val wx = o.optJSONObject("weather")
-        val colors = wx?.optJSONArray("colors")?.let { arr -> (0 until arr.length()).map { arr.getString(it) } }
-            ?.filter { it.matches(Regex("#[0-9a-fA-F]{6}")) }?.takeIf { it.size == 2 }
-        val label = wx?.let {
-            if (it.has("label")) it.optString("label") else "${it.optInt("temp_f")}°F ${it.optString("condition")}".trim()
-        }
         return Summary(
             totalCents = o.getLong("total_cents"),
             todayCents = optLong("change_today_cents"),
             monthCents = optLong("change_30d_cents"),
             lastSyncOk = optLong("last_sync_ok"),
             warnings = if (w == null) emptyList() else (0 until w.length()).map { w.getString(it) },
-            weatherColors = colors,
-            weatherLabel = label,
         )
     }
 
@@ -84,8 +73,5 @@ object Api {
         .put("change_30d_cents", s.monthCents ?: JSONObject.NULL)
         .put("last_sync_ok", s.lastSyncOk ?: JSONObject.NULL)
         .put("warnings", org.json.JSONArray(s.warnings))
-        .put("weather", if (s.weatherColors == null) JSONObject.NULL else JSONObject()
-            .put("colors", org.json.JSONArray(s.weatherColors))
-            .put("label", s.weatherLabel))
         .toString()
 }

@@ -31,7 +31,6 @@ export default {
   async scheduled(_event, env, ctx) {
     checkConfig(env);
     ctx.waitUntil(syncSimplefin(env).catch((e) => console.error("scheduled sync", e)));
-    ctx.waitUntil(currentWeather(env).catch((e) => console.error("scheduled weather", e)));
   },
 };
 
@@ -71,17 +70,6 @@ async function api(request, env, url, ctx) {
   if (path === "/api/connect" && method === "POST") return connect(request, env);
   if (path === "/api/connect" && method === "DELETE") {
     await env.DB.prepare("DELETE FROM settings WHERE key IN ('access_url', 'last_errors', 'last_error')").run();
-    return json({ ok: true });
-  }
-  if (path === "/api/location" && method === "POST") {
-    const { query } = await readJson(request);
-    const place = await geocode(env, String(query || "").trim());
-    await setSetting(env, "location", JSON.stringify(place));
-    await env.DB.prepare("DELETE FROM settings WHERE key = 'weather'").run();
-    return json({ ok: true, location: place, weather: await currentWeather(env) });
-  }
-  if (path === "/api/location" && method === "DELETE") {
-    await env.DB.prepare("DELETE FROM settings WHERE key IN ('location', 'weather')").run();
     return json({ ok: true });
   }
   if (path === "/api/sync" && method === "POST") {
@@ -396,7 +384,6 @@ async function summary(env) {
     last_sync_ok: lastOk || null,
     warnings,
     history: history.map((h) => [h.day, h.total_cents]),
-    weather: await currentWeather(env).catch(() => null),
     generated_at: now(),
   };
 }
@@ -417,110 +404,9 @@ async function adminState(env) {
     manual: manual.map((m) => ({ id: m.id, name: m.name, amount_cents: m.amount_cents })),
     keys,
     log,
-    location: settings.location ? JSON.parse(settings.location) : null,
   };
 }
 
-
-// ---------------------------------------------------------------------------
-// Weather: colors the big number. Uses Open-Meteo (free, no API key).
-
-const WEATHER_TTL_SECONDS = 15 * 60;
-
-async function geocode(env, query) {
-  if (!query) throw new HttpError(400, "Enter a city or ZIP code.");
-  const base = env.GEOCODE_API_BASE || "https://geocoding-api.open-meteo.com";
-  const zip = /^\d{5}$/.test(query);
-  // Open-Meteo matches place names best; "Chicago, IL" -> search "Chicago" and prefer state IL.
-  const [name, region] = zip ? [query, ""] : query.split(",").map((x) => x.trim());
-  const u = `${base}/v1/search?count=10&language=en&format=json&name=${encodeURIComponent(name)}` + (zip ? "&countryCode=US" : "");
-  const res = await fetch(u);
-  if (!res.ok) throw new HttpError(502, `The weather service returned ${res.status}.`);
-  const results = (await res.json()).results || [];
-  if (!results.length) throw new HttpError(404, `Couldn't find "${query}". Try "City, ST" or a 5-digit ZIP.`);
-  const want = (region || "").toLowerCase();
-  const pick = (want && results.find((r) =>
-    [r.admin1, r.country_code, r.country].some((v) => v && (v.toLowerCase() === want || STATE_ABBR[want] === v)))) || results[0];
-  return {
-    name: [pick.name, pick.admin1, pick.country_code !== "US" ? pick.country : ""].filter(Boolean).join(", "),
-    lat: pick.latitude,
-    lon: pick.longitude,
-  };
-}
-
-async function currentWeather(env) {
-  const loc = await getSetting(env, "location");
-  if (!loc) return null;
-  const place = JSON.parse(loc);
-  const cached = JSON.parse((await getSetting(env, "weather")) || "null");
-  if (cached && now() - cached.at < WEATHER_TTL_SECONDS) return weatherView(place, cached);
-
-  const base = env.WEATHER_API_BASE || "https://api.open-meteo.com";
-  const u = `${base}/v1/forecast?latitude=${place.lat}&longitude=${place.lon}` +
-    "&current=temperature_2m,weather_code,is_day&temperature_unit=fahrenheit&timezone=auto";
-  try {
-    const res = await fetch(u);
-    if (!res.ok) throw new Error(String(res.status));
-    const c = (await res.json()).current;
-    const w = { at: now(), temp_f: Math.round(c.temperature_2m), code: c.weather_code, is_day: !!c.is_day };
-    await setSetting(env, "weather", JSON.stringify(w));
-    return weatherView(place, w);
-  } catch (e) {
-    console.error("weather", e);
-    return cached ? weatherView(place, cached) : null; // keep the last colors if the service hiccups
-  }
-}
-
-export function weatherView(place, w) {
-  const condition = describeWeather(w.code, w.is_day);
-  return {
-    place: place.name,
-    temp_f: w.temp_f,
-    condition: condition.label,
-    colors: [tempColor(w.temp_f), condition.color],
-    updated_at: w.at,
-  };
-}
-
-/** Cold is icy blue, mild is pale gold, hot is orange to red. */
-export function tempColor(f) {
-  const stops = [[10, [147, 197, 253]], [32, [103, 232, 249]], [50, [167, 243, 208]], [65, [253, 230, 138]],
-    [78, [251, 191, 36]], [90, [249, 115, 22]], [102, [239, 68, 68]]];
-  if (f <= stops[0][0]) return hex(stops[0][1]);
-  for (let i = 1; i < stops.length; i++) {
-    const [t1, c1] = stops[i - 1], [t2, c2] = stops[i];
-    if (f <= t2) {
-      const k = (f - t1) / (t2 - t1);
-      return hex(c1.map((v, j) => Math.round(v + (c2[j] - v) * k)));
-    }
-  }
-  return hex(stops[stops.length - 1][1]);
-}
-const hex = (rgb) => "#" + rgb.map((v) => v.toString(16).padStart(2, "0")).join("");
-
-/** WMO weather codes, as Open-Meteo reports them. */
-export function describeWeather(code, isDay) {
-  if (code === 0 || code === 1) return isDay ? { label: "Sunny", color: "#fde047" } : { label: "Clear", color: "#a78bfa" };
-  if (code === 2) return isDay ? { label: "Partly cloudy", color: "#fef3c7" } : { label: "Partly cloudy", color: "#c4b5fd" };
-  if (code === 3) return { label: "Cloudy", color: "#cbd5e1" };
-  if (code === 45 || code === 48) return { label: "Fog", color: "#e5e7eb" };
-  if (code >= 51 && code <= 57) return { label: "Drizzle", color: "#7dd3fc" };
-  if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return { label: "Rain", color: "#38bdf8" };
-  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return { label: "Snow", color: "#f8fafc" };
-  if (code >= 95) return { label: "Thunderstorms", color: "#c084fc" };
-  return { label: "", color: "#e7e5e4" };
-}
-
-const STATE_ABBR = Object.fromEntries(Object.entries({
-  AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut",
-  DE: "Delaware", FL: "Florida", GA: "Georgia", HI: "Hawaii", ID: "Idaho", IL: "Illinois", IN: "Indiana", IA: "Iowa",
-  KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland", MA: "Massachusetts", MI: "Michigan",
-  MN: "Minnesota", MS: "Mississippi", MO: "Missouri", MT: "Montana", NE: "Nebraska", NV: "Nevada", NH: "New Hampshire",
-  NJ: "New Jersey", NM: "New Mexico", NY: "New York", NC: "North Carolina", ND: "North Dakota", OH: "Ohio",
-  OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania", RI: "Rhode Island", SC: "South Carolina", SD: "South Dakota",
-  TN: "Tennessee", TX: "Texas", UT: "Utah", VT: "Vermont", VA: "Virginia", WA: "Washington", WV: "West Virginia",
-  WI: "Wisconsin", WY: "Wyoming", DC: "District of Columbia",
-}).map(([k, v]) => [k.toLowerCase(), v]));
 
 // ---------------------------------------------------------------------------
 // Helpers
