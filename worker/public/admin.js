@@ -148,11 +148,12 @@ $("key-form").addEventListener("submit", (ev) => {
     const { key, name } = await call("POST", "/api/keys", { name: $("key-name").value });
     $("key-name").value = "";
     const displayLink = `${location.origin}/display#k=${key}`;
+    const appLine = `${location.origin}#k=${key}`;
     const box = $("new-key");
     box.replaceChildren(
       el("p", {}, `Key for "${name}". It is shown only once. Anyone with it can see your totals, so don't share it.`),
       el("p", {}, el("b", {}, "Wall display: "), "open this link on the screen"), el("div", {}, displayLink),
-      el("p", {}, el("b", {}, "Android app: "), "paste this into the app"), el("div", {}, `${location.origin}#k=${key}`),
+      el("p", {}, el("b", {}, "Android app: "), "on the device with the app, ", el("a", { href: `networthwidget://pair?url=${encodeURIComponent(appLine)}` }, "tap to pair"), ", or paste this into the app"), el("div", {}, appLine),
     );
     box.hidden = false;
     await load();

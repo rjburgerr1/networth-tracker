@@ -82,8 +82,8 @@ The key is in the link's `#` part, which browsers never send to servers; the pag
 ## Put it on your phone
 
 1. Install the app from this repo's [latest release](../../releases/latest) (download `networth.apk` on the phone and allow your browser to install apps when asked).
-2. In the admin page, create a key for the phone and copy the **Android** line.
-3. Open the app, paste the line, tap **Pair**.
+2. Open the admin page on the phone, create a key for it, and tap **tap to pair**. The app opens and asks you to confirm your server's address.
+3. If you use the admin page on another device, copy the **Android** line instead, paste it into the app and tap **Pair**.
 4. Long-press the home screen → Widgets → **Net Worth**. Tap the widget to open the app, or the arrow to refresh. The app can hide amounts on the widget.
 
 ## Security
