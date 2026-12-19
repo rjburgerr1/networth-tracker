@@ -41,6 +41,13 @@ class MainActivity : AppCompatActivity() {
             isChecked = store.hideOnWidget
             setOnCheckedChangeListener { _, on -> store.hideOnWidget = on; changed() }
         }
+        // Not again after a rotation.
+        if (savedInstanceState == null) handlePairingLink(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handlePairingLink(intent)
     }
 
     override fun onResume() {
@@ -85,7 +92,7 @@ class MainActivity : AppCompatActivity() {
             visibility = if (store.lastError.isNullOrEmpty()) View.GONE else View.VISIBLE
         }
         findViewById<TextView>(R.id.pair_state).text =
-            store.server?.let { "Paired with $it" } ?: "Not paired. In your admin page, create a key under \"Wall displays and phones\" and paste the Android line here."
+            store.server?.let { "Paired with $it" } ?: "Not paired. In your admin page, create a key under \"Wall displays and phones\" and tap the Android link on this device or paste the Android line here."
         findViewById<Button>(R.id.unpair).isEnabled = store.isPaired
         findViewById<Button>(R.id.refresh).isEnabled = store.isPaired
         findViewById<Button>(R.id.open_admin).isEnabled = store.isPaired
@@ -102,6 +109,26 @@ class MainActivity : AppCompatActivity() {
         store.pair(pairing)
         input.text.clear()
         refresh()
+    }
+
+    /** Any web page can open a pairing link, so ask before using the server it names. */
+    private fun handlePairingLink(intent: Intent) {
+        if (intent.action != Intent.ACTION_VIEW) return
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        val link = intent.dataString ?: return
+        val pairing = try {
+            Api.parsePairing(link)
+        } catch (e: Exception) {
+            toast("That pairing link isn't valid. Create a new key in the admin page.")
+            return
+        }
+        val replaces = store.server?.let { "\n\nThis replaces the current pairing with $it." }.orEmpty()
+        AlertDialog.Builder(this)
+            .setTitle("Pair this device?")
+            .setMessage("Only continue if this is your own server:\n${pairing.server}$replaces")
+            .setPositiveButton("Pair") { _, _ -> store.pair(pairing); refresh() }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun refresh() {

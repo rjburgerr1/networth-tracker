@@ -1,5 +1,6 @@
 package com.networth.widget
 
+import android.net.Uri
 import org.json.JSONObject
 import java.io.IOException
 import java.net.URI
@@ -25,9 +26,13 @@ class ApiException(message: String) : IOException(message)
 object Api {
     private val keyPattern = Regex("k=(nwk_[A-Za-z0-9_-]{20,})")
 
-    /** Accepts the text the admin page shows, like https://networth.you.workers.dev#k=nwk_… */
+    /**
+     * Accepts the line the admin page shows, like https://networth.you.workers.dev#k=nwk_…,
+     * or its tappable link, networthwidget://pair?url=<that line, URL-encoded>.
+     */
     fun parsePairing(text: String): Pairing {
-        val t = text.trim()
+        var t = text.trim()
+        if (t.startsWith("networthwidget://pair?")) t = Uri.parse(t).getQueryParameter("url").orEmpty()
         val key = keyPattern.find(t)?.groupValues?.get(1)
             ?: throw ApiException("That doesn't contain a read key. Copy the Android line from the admin page.")
         val uri = try { URI(t.substringBefore('#')) } catch (e: Exception) { null }
