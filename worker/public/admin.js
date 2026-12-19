@@ -116,9 +116,17 @@ async function load() {
     el("li", {}, el("span", { class: "name" }, (l.ok ? "✓ " : "✗ ") + l.message, el("small", {}, new Date(l.at * 1000).toLocaleString())))));
 }
 
+function showPassword(show) {
+  $("password").type = show ? "text" : "password";
+  $("show-password").textContent = show ? "Hide" : "Show";
+  $("show-password").setAttribute("aria-label", show ? "Hide password" : "Show password");
+}
+$("show-password").addEventListener("click", () => showPassword($("password").type === "password"));
+
 $("login-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   $("login-error").textContent = "";
+  showPassword(false);
   try {
     await call("POST", "/api/login", { password: $("password").value });
     $("password").value = "";
@@ -142,17 +150,62 @@ $("manual-form").addEventListener("submit", (ev) => {
   });
 });
 
+// The display page reads its key from this browser's storage (see display.js), so a signed-in
+// device can pair itself without anyone copying a key.
+const DISPLAY_KEY = "nw.displayKey";
+
+function deviceName() {
+  const ua = navigator.userAgent;
+  if (/Android/.test(ua)) return /Mobile/.test(ua) ? "Android phone" : "Android tablet";
+  return "This browser";
+}
+
+$("open-display").addEventListener("click", (ev) => {
+  if (localStorage.getItem(DISPLAY_KEY)) return; // already paired: just follow the link
+  ev.preventDefault();
+  guarded(async () => {
+    const { key } = await call("POST", "/api/keys", { name: deviceName() });
+    localStorage.setItem(DISPLAY_KEY, key);
+    location.href = "/display";
+  });
+});
+
+$("display-address").textContent = location.host + "/display";
+
+$("pair-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const result = $("pair-result");
+  result.textContent = "";
+  try {
+    const { name } = await call("POST", "/api/pair/approve", { code: $("pair-code").value, name: $("pair-name").value });
+    $("pair-code").value = ""; $("pair-name").value = "";
+    result.textContent = `Paired "${name}". The screen switches over in a few seconds.`;
+    await load();
+  } catch (e) { result.textContent = e.message; }
+});
+
+function copyRow(text, label) {
+  const button = el("button", { type: "button", class: "secondary", onclick: async () => {
+    try { await navigator.clipboard.writeText(text); button.textContent = "Copied"; }
+    catch { button.textContent = "Couldn't copy"; }
+    setTimeout(() => { button.textContent = label; }, 2000);
+  } }, label);
+  return el("div", { class: "row" }, button);
+}
+
 $("key-form").addEventListener("submit", (ev) => {
   ev.preventDefault();
   guarded(async () => {
     const { key, name } = await call("POST", "/api/keys", { name: $("key-name").value });
     $("key-name").value = "";
     const displayLink = `${location.origin}/display#k=${key}`;
+    const appLine = `${location.origin}#k=${key}`;
     const box = $("new-key");
     box.replaceChildren(
       el("p", {}, `Key for "${name}". It is shown only once. Anyone with it can see your totals, so don't share it.`),
-      el("p", {}, el("b", {}, "Wall display: "), "open this link on the screen"), el("div", {}, displayLink),
-      el("p", {}, el("b", {}, "Android app: "), "paste this into the app"), el("div", {}, `${location.origin}#k=${key}`),
+      el("p", {}, el("b", {}, "Wall display: "), "open this link on the screen"),
+      el("a", { href: displayLink, target: "_blank", rel: "noopener" }, displayLink), copyRow(displayLink, "Copy link"),
+      el("p", {}, el("b", {}, "Android app: "), "paste this into the app"), el("div", {}, appLine), copyRow(appLine, "Copy"),
     );
     box.hidden = false;
     await load();

@@ -12,6 +12,8 @@ const STALE_AFTER_SECONDS = 3 * DAY;
 const MIN_MANUAL_SYNC_SECONDS = 15 * 60;
 const LOCKOUT_WINDOW_SECONDS = 15 * 60;
 const LOCKOUT_MAX_FAILURES = 5;
+const PAIRING_SECONDS = 10 * 60;
+const MAX_PENDING_PAIRINGS = 20;
 const BASE_CURRENCY = "USD";
 
 export default {
@@ -56,6 +58,8 @@ async function api(request, env, url, ctx) {
 
   if (path === "/api/login" && method === "POST") return login(request, env);
   if (path === "/api/logout" && method === "POST") return logout();
+
+  if (path === "/api/pair/start" && method === "POST") return startPairing(request, env);
 
   if (path === "/api/summary" && method === "GET") {
     if (!(await isAdmin(request, env)) && !(await checkReadKey(request, env, ctx))) {
@@ -130,6 +134,7 @@ async function api(request, env, url, ctx) {
     return json({ ok: true });
   }
 
+  if (path === "/api/pair/approve" && method === "POST") return approvePairing(request, env);
   if (path === "/api/keys" && method === "POST") {
     const body = await readJson(request);
     const name = String(body.name || "Display").trim().slice(0, 40) || "Display";
@@ -196,6 +201,42 @@ async function checkReadKey(request, env, ctx) {
   if (!row) return false;
   ctx.waitUntil(env.DB.prepare("UPDATE read_keys SET last_used_at = ? WHERE id = ?").bind(now(), row.id).run());
   return true;
+}
+
+// ---------------------------------------------------------------------------
+// Pairing a screen with a short code
+//
+// The screen makes its own read key and sends only its hash. The key works once someone
+// signed in to the admin page enters the code shown on the screen.
+
+async function startPairing(request, env) {
+  const { key_hash: hash } = await readJson(request);
+  if (typeof hash !== "string" || !/^[0-9a-f]{64}$/.test(hash)) throw new HttpError(400, "Invalid pairing request.");
+  // Anyone can call this, so expired codes are cleared and the number waiting is capped.
+  await env.DB.prepare("DELETE FROM pairings WHERE expires_at <= ? OR key_hash = ?").bind(now(), hash).run();
+  const { n } = await env.DB.prepare("SELECT COUNT(*) AS n FROM pairings").first();
+  if (n >= MAX_PENDING_PAIRINGS) throw new HttpError(429, "Too many screens are waiting to pair. Try again in 10 minutes.");
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
+    const { meta } = await env.DB.prepare("INSERT OR IGNORE INTO pairings (code, key_hash, expires_at) VALUES (?, ?, ?)")
+      .bind(code, hash, now() + PAIRING_SECONDS).run();
+    if (meta.changes) return json({ code, expires_in: PAIRING_SECONDS });
+  }
+  throw new HttpError(503, "Couldn't make a code. Try again.");
+}
+
+async function approvePairing(request, env) {
+  const body = await readJson(request);
+  const code = String(body.code || "").replace(/\D/g, "");
+  const name = String(body.name || "").trim().slice(0, 40) || "Display";
+  const row = await env.DB.prepare("SELECT key_hash FROM pairings WHERE code = ? AND expires_at > ?").bind(code, now()).first();
+  if (!row) throw new HttpError(404, "That code isn't right or has expired. Check the code on the screen.");
+  await env.DB.batch([
+    env.DB.prepare("INSERT OR IGNORE INTO read_keys (id, name, key_hash, created_at) VALUES (?, ?, ?, ?)")
+      .bind(crypto.randomUUID(), name, row.key_hash, now()),
+    env.DB.prepare("DELETE FROM pairings WHERE code = ?").bind(code),
+  ]);
+  return json({ ok: true, name });
 }
 
 // ---------------------------------------------------------------------------

@@ -18,5 +18,11 @@ html, body { margin: 0; height: 100%; background: #000; color: #f5f5f4; overflow
 .warning { color: #fbbf24; font-size: 2vmin; max-width: 70vw; margin: 3vmin 0 0; }
 .updated { color: #57534e; font-size: 1.6vmin; margin-top: 2vmin; }
 #pair { font-size: 3vmin; color: #a8a29e; padding: 10vmin; }
+#pair p { margin: 0 0 3vmin; max-width: 80vw; }
+#pair b { color: #f5f5f4; }
 #pair .small { font-size: 2vmin; }
+#pair .code { font-size: 18vmin; font-weight: 700; line-height: 1; letter-spacing: .05em; color: #f5f5f4;
+  font-variant-numeric: tabular-nums; }
+#pair button { padding: 2vmin 4vmin; border: 0; border-radius: 2vmin; background: #2dd4bf; color: #000;
+  font: inherit; font-weight: 600; cursor: pointer; }
 .dim { opacity: .55; }

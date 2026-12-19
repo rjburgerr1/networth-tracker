@@ -13,6 +13,7 @@
     <h1>Net Worth</h1>
     <form id="login-form">
       <input id="password" type="password" placeholder="Admin password" autocomplete="current-password" required>
+      <button type="button" id="show-password" class="secondary" aria-controls="password" aria-label="Show password">Show</button>
       <button type="submit">Sign in</button>
     </form>
     <p id="login-error" class="status"></p>
@@ -27,7 +28,7 @@
       <p id="status" class="status" hidden></p>
       <div class="row center">
         <button type="button" id="sync">Sync now</button>
-        <a class="button secondary" href="/display" target="_blank" rel="noopener">Open wall display</a>
+        <a id="open-display" class="button secondary" href="/display">Open wall display</a>
         <button type="button" id="logout" class="secondary">Sign out</button>
       </div>
     </header>
@@ -52,11 +53,22 @@
     <section class="card">
       <h2>Wall displays and phones</h2>
       <p class="muted small">Each display or phone gets its own read-only key. It can see the totals and nothing else. Remove a key to cut that device off.</p>
-      <form id="key-form" class="row">
-        <input id="key-name" placeholder="Name, e.g. Living room monitor" maxlength="40">
-        <button type="submit">Create key</button>
+      <p class="small"><b>This device:</b> press "Open wall display" at the top of this page. It pairs by itself.</p>
+      <p class="small"><b>Another screen:</b> open <b id="display-address"></b> on it, then enter the code it shows.</p>
+      <form id="pair-form" class="row">
+        <input id="pair-code" placeholder="Code, e.g. 123 456" aria-label="Pairing code" required inputmode="numeric" autocomplete="off" maxlength="7">
+        <input id="pair-name" placeholder="Name, e.g. Kitchen tablet" aria-label="Name for the screen" maxlength="40">
+        <button type="submit">Pair</button>
       </form>
-      <div id="new-key" class="secret" hidden></div>
+      <p id="pair-result" class="small" role="status"></p>
+      <details>
+        <summary class="small">Use a link or key instead</summary>
+        <form id="key-form" class="row">
+          <input id="key-name" placeholder="Name, e.g. Living room monitor" maxlength="40">
+          <button type="submit">Create key</button>
+        </form>
+        <div id="new-key" class="secret" hidden></div>
+      </details>
       <ul id="keys" class="list"></ul>
     </section>
 

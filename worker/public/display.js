@@ -1,8 +1,14 @@
 "use strict";
-// Full-screen wall display. The read key arrives in the URL fragment (never sent to the server),
-// is kept in this browser's storage, and is then removed from the address bar.
+// Full-screen wall display. It gets its read key in one of two ways, then keeps it in this
+// browser's storage:
+// - It shows a code. The screen makes its own key, which starts working when the code is
+//   entered in the admin page.
+// - The key arrives in the URL fragment (never sent to the server) and is removed from the address bar.
 
 const KEY = "nw.displayKey";
+const PENDING = "nw.pendingKey";
+const POLL_MS = 4000;
+const MAX_CODES = 3; // then wait for a tap, so a forgotten screen stops asking
 const REFRESH_MS = 5 * 60 * 1000;
 const $ = (id) => document.getElementById(id);
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
@@ -39,12 +45,17 @@ function drawChart(history) {
   svg.replaceChildren(area, line);
 }
 
+// Leaves out the admin cookie, so the answer depends only on whether this key works.
+function getSummary(readKey) {
+  return fetch("/api/summary", { headers: { Authorization: "Bearer " + readKey }, cache: "no-store", credentials: "omit" });
+}
+
 let lastOk = 0;
 
 async function refresh() {
   try {
-    const res = await fetch("/api/summary", { headers: { Authorization: "Bearer " + key }, cache: "no-store" });
-    if (res.status === 401) { localStorage.removeItem(KEY); showPair(); return; }
+    const res = await getSummary(key);
+    if (res.status === 401) { localStorage.removeItem(KEY); location.reload(); return; }
     if (!res.ok) throw new Error(String(res.status));
     const s = await res.json();
     $("total").textContent = money.format(s.total_cents / 100);
@@ -77,7 +88,62 @@ function paintWeather(w) {
   }
 }
 
-function showPair() { $("stage").hidden = true; $("pair").hidden = false; }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function pendingKey() {
+  let k = localStorage.getItem(PENDING);
+  if (!k) {
+    const bytes = crypto.getRandomValues(new Uint8Array(32));
+    k = "nwk_" + btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    localStorage.setItem(PENDING, k);
+  }
+  return k;
+}
+
+async function sha256Hex(s) {
+  const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
+  return [...d].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** True once the code was entered in the admin page; the page then reloads as a paired display. */
+async function finishIfApproved(k) {
+  try { if (!(await getSummary(k)).ok) return false; } catch { return false; }
+  localStorage.setItem(KEY, k);
+  localStorage.removeItem(PENDING);
+  location.reload();
+  return true;
+}
+
+async function pair() {
+  $("stage").hidden = true; $("pair").hidden = false;
+  $("admin-address").textContent = location.host;
+  $("new-code").hidden = true;
+  $("pair-status").textContent = "";
+  const k = pendingKey();
+  try {
+    if (await finishIfApproved(k)) return; // approved while this page was closed
+    for (let i = 0; i < MAX_CODES; i++) {
+      const res = await fetch("/api/pair/start", {
+        method: "POST", headers: { "Content-Type": "application/json" }, credentials: "omit",
+        body: JSON.stringify({ key_hash: await sha256Hex(k) }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Couldn't get a code.");
+      $("code").textContent = data.code.slice(0, 3) + " " + data.code.slice(3);
+      const end = Date.now() + data.expires_in * 1000;
+      while (Date.now() < end) {
+        await sleep(POLL_MS);
+        if (await finishIfApproved(k)) return;
+      }
+    }
+    $("pair-status").textContent = "The code expired.";
+  } catch (e) {
+    $("pair-status").textContent = e instanceof TypeError ? "Can't reach the server. Check the Wi-Fi." : e.message;
+  }
+  $("code").textContent = "–";
+  $("new-code").hidden = false;
+}
+$("new-code").addEventListener("click", pair);
 
 // Nudge the content a little every few minutes so a static image doesn't burn into the screen.
 function drift() {
@@ -89,10 +155,11 @@ function drift() {
 async function stayAwake() {
   try { if ("wakeLock" in navigator) await navigator.wakeLock.request("screen"); } catch {}
 }
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { stayAwake(); refresh(); } });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { stayAwake(); if (key) refresh(); } });
 
 if (!key) {
-  showPair();
+  pair();
+  stayAwake();
 } else {
   refresh();
   stayAwake();
