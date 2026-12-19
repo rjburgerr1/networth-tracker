@@ -21,8 +21,11 @@
     <p id="updated" class="updated"></p>
   </div>
   <div id="pair" hidden>
-    <p>This display isn't paired yet.</p>
-    <p class="small">In the admin page, create a key under "Wall displays and phones" and open the display link it gives you on this screen.</p>
+    <p class="label">PAIR THIS SCREEN</p>
+    <p id="code" class="code">–</p>
+    <p id="pair-help">On your computer or phone, sign in at <b id="admin-address"></b> and enter this code under "Wall displays and phones".</p>
+    <p id="pair-status" class="small" role="status"></p>
+    <button type="button" id="new-code" hidden>Get a new code</button>
   </div>
 <script src="/display.js"></script>
 </body>

@@ -68,21 +68,25 @@ In the admin page under **Weather colors**, enter your city (`Minneapolis, MN`) 
 
 ## Put it on a wall monitor
 
-1. In the admin page, under **Wall displays and phones**, create a key named after the screen.
-2. Open the **wall display** link it shows on the device driving the monitor. The page goes full black with the number large, refreshes every 5 minutes, keeps the screen awake where the browser allows, and shifts slightly every few minutes so nothing burns in.
+Pair the screen. There is no key to copy:
+
+- **Signed in to the admin page on that device?** Press **Open wall display**. Sign out of the admin page afterwards if other people use the device; the display keeps working.
+- **Otherwise**, open `https://networth.<you>.workers.dev/display` on it. It shows a 6-digit code that works for 10 minutes. On your computer or phone, enter the code in the admin page under **Wall displays and phones**. Only enter a code you can see on your own screen.
+
+The page goes full black with the number large, refreshes every 5 minutes, keeps the screen awake where the browser allows, and shifts slightly every few minutes so nothing burns in.
 
 Good devices to drive the monitor, cheapest first:
 
-- **An old Android tablet or phone** on a wall mount: open the link in Chrome, *Add to Home screen*, and turn on "stay awake while charging" in developer options.
+- **An old Android tablet or phone** on a wall mount: open the page in Chrome, *Add to Home screen*, and turn on "stay awake while charging" in developer options.
 - **A Fire TV Stick or Chromecast with Google TV** plugged into the monitor, with a browser app (Silk, or a kiosk app such as Fully Kiosk Browser).
-- **A Raspberry Pi**: start Chromium with `chromium --kiosk --noerrdialogs <display link>`.
+- **A Raspberry Pi**: start Chromium with `chromium --kiosk --noerrdialogs https://networth.<you>.workers.dev/display`.
 
-The key is in the link's `#` part, which browsers never send to servers; the page saves it and removes it from the address bar.
+You can also pair with a link, under **Use a link or key instead**. The key is in the link's `#` part, which browsers never send to servers; the page saves it and removes it from the address bar.
 
 ## Put it on your phone
 
 1. Install the app from this repo's [latest release](../../releases/latest) (download `networth.apk` on the phone and allow your browser to install apps when asked).
-2. Open the admin page on the phone, create a key for it, and tap **tap to pair**. The app opens and asks you to confirm your server's address.
+2. Open the admin page on the phone, open **Use a link or key instead**, create a key for the phone and tap **tap to pair**. The app opens and asks you to confirm your server's address.
 3. If you use the admin page on another device, copy the **Android** line instead, paste it into the app and tap **Pair**.
 4. Long-press the home screen → Widgets → **Net Worth**. Tap the widget to open the app, or the arrow to refresh. The app can hide amounts on the widget.
 
