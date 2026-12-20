@@ -43,9 +43,35 @@ h2 { font-size: 17px; margin: 0 0 8px; }
 .spark.pos polyline { stroke: var(--pos); } .spark.pos circle { fill: var(--pos); }
 .spark.neg polyline { stroke: var(--neg); } .spark.neg circle { fill: var(--neg); }
 /* Keeps the graphs in a column, and beside the amount on a phone. */
-@media (min-width: 521px) { .spark + .amt { min-width: 104px; text-align: right; } #accounts button { min-width: 72px; } }
-@media (max-width: 520px) { .list .name:has(+ .spark) { min-width: 100px; } }
+@media (min-width: 521px) { .spark-open + .amt { min-width: 104px; text-align: right; } #accounts button { min-width: 72px; } }
+@media (max-width: 520px) { .list .name:has(+ .spark-open) { min-width: 100px; } }
 .list li.off .amt, .list li.off .name, .list li.off .spark { opacity: .45; }
+.list .spark-open { flex: none; padding: 8px 0; margin: -4px 0; border: 0; line-height: 0; }
+.spark-open:hover polyline { stroke-width: 2.5; }
+.total-card #total-graph { display: flex; align-items: center; gap: 8px; padding: 0; background: none; color: inherit; }
+#total-graph svg { flex: none; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#total-graph:hover svg { stroke: var(--accent); }
+/* The large graph. */
+#graph { width: min(960px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); padding: 0; overflow: auto;
+         background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 14px; }
+#graph::backdrop { background: rgba(0, 0, 0, .55); }
+.graph-body { padding: 16px; }
+.graph-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.graph-head h2 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+#graph-day, #graph-note { margin: 0; }
+#graph-note:empty { display: none; }
+#graph-plot { height: min(420px, 55dvh); margin: 12px 0; touch-action: pan-y; cursor: crosshair; border-radius: 8px; }
+#graph-plot svg { display: block; }
+#graph-plot text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+#graph-plot .grid { stroke: var(--line); } #graph-plot .zero { stroke: var(--muted); }
+#graph-plot .line { fill: none; stroke: var(--muted); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+#graph-plot .dot { fill: var(--muted); stroke: var(--card); stroke-width: 2; }
+#graph-plot .cursor { stroke: var(--muted); stroke-dasharray: 3 3; }
+#graph-plot .pos .line { stroke: var(--pos); } #graph-plot .pos .dot { fill: var(--pos); }
+#graph-plot .neg .line { stroke: var(--neg); } #graph-plot .neg .dot { fill: var(--neg); }
+@media (max-width: 520px) {
+  #graph { width: 100vw; height: 100dvh; max-height: none; border: 0; border-radius: 0; }
+}
 .pos { color: var(--pos); } .neg { color: var(--neg); }
 .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
 .row input { flex: 1; min-width: 120px; }

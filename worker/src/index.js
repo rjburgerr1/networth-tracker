@@ -72,6 +72,7 @@ async function api(request, env, url, ctx) {
   if (!(await isAdmin(request, env))) throw new HttpError(401, "Please sign in.");
 
   if (path === "/api/state" && method === "GET") return json(await adminState(env));
+  if (path === "/api/history" && method === "GET") return json({ points: await totalHistory(env) });
   if (path === "/api/connect" && method === "POST") return connect(request, env);
   if (path === "/api/connect" && method === "DELETE") {
     await env.DB.prepare("DELETE FROM settings WHERE key IN ('access_url', 'last_errors', 'last_error')").run();
@@ -87,6 +88,9 @@ async function api(request, env, url, ctx) {
   }
 
   let m;
+  if ((m = path.match(/^\/api\/history\/([^/]+)$/)) && method === "GET") {
+    return json({ points: await itemHistory(env, decodeURIComponent(m[1])) });
+  }
   if ((m = path.match(/^\/api\/accounts\/([^/]+)$/)) && method === "PATCH") {
     const body = await readJson(request);
     const id = decodeURIComponent(m[1]);
@@ -600,6 +604,32 @@ export function debtTrend(events, from, today) {
     trend.push([day, events.reduce((s, e) => (e.day <= day ? s + e.change_cents : s), 0)]);
   }
   return trend;
+}
+
+// Every saved day for the large graphs, as [day, cents]. Like the small ones, each ends on the
+// current amount, so a graph always agrees with the number it was opened from.
+
+async function totalHistory(env) {
+  const { total } = await currentTotal(env);
+  const today = localDay(env);
+  const { results } = await env.DB.prepare("SELECT day, total_cents FROM snapshots WHERE day < ? ORDER BY day").bind(today).all();
+  return [...results.map((r) => [r.day, r.total_cents]), [today, total]];
+}
+
+/** One account, manual entry or debt, with the sign it is stored with. */
+async function itemHistory(env, id) {
+  const { accounts, manual, debts } = await currentTotal(env);
+  const today = localDay(env);
+  if (debts.some((d) => d.id === id)) {
+    const { results } = await env.DB.prepare("SELECT day, change_cents FROM debt_events WHERE debt_id = ?").bind(id).all();
+    return debtTrend(results, "", today);
+  }
+  const item = accounts.find((a) => a.id === id) || manual.find((e) => e.id === id);
+  if (!item) throw new HttpError(404, "That item no longer exists.");
+  const { results } = await env.DB.prepare(
+    "SELECT day, balance_cents FROM balance_history WHERE item_id = ? AND day < ? ORDER BY day",
+  ).bind(id, today).all();
+  return [...results.map((r) => [r.day, r.balance_cents]), [today, item.balance_cents ?? item.amount_cents]];
 }
 
 async function summary(env) {

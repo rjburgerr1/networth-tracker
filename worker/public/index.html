@@ -23,7 +23,10 @@
     <header class="card total-card">
       <div>
         <p class="label">Net worth</p>
-        <p id="total" class="total">–</p>
+        <button type="button" id="total-graph" title="Open the net worth graph">
+          <span id="total" class="total">–</span>
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><polyline points="3,17 9,11 13,15 21,6"/></svg>
+        </button>
       </div>
       <div class="row">
         <button type="button" id="sync">Sync now</button>
@@ -45,7 +48,7 @@
 
     <section class="card" id="panel-accounts" role="tabpanel" aria-labelledby="tab-accounts">
       <h2>Accounts</h2>
-      <p class="muted small">Your SimpleFIN accounts, and your debts from the Debts tab. Exclude leaves an account out of the total. Accounts not in USD are left out automatically. The small graphs show up to 90 days, each on its own scale.</p>
+      <p class="muted small">Your SimpleFIN accounts, and your debts from the Debts tab. Exclude leaves an account out of the total. Accounts not in USD are left out automatically. The small graphs show up to 90 days, each on its own scale. Select one to open it large.</p>
       <ul id="accounts" class="list"></ul>
     </section>
 
@@ -108,6 +111,23 @@
     </section>
   </div>
 </main>
+<dialog id="graph" aria-labelledby="graph-name">
+  <div class="graph-body">
+    <div class="graph-head">
+      <h2 id="graph-name"></h2>
+      <button type="button" id="graph-close" class="secondary">Close</button>
+    </div>
+    <p id="graph-value" class="total"></p>
+    <p id="graph-day" class="muted small"></p>
+    <div id="graph-plot" role="slider" tabindex="0" aria-label="Day"></div>
+    <p id="graph-note" class="muted small"></p>
+    <details id="graph-table">
+      <summary class="small">Daily balances</summary>
+      <ul id="graph-days" class="list small"></ul>
+    </details>
+  </div>
+</dialog>
 <script src="/admin.js"></script>
+<script src="/graph.js"></script>
 </body>
 </html>
