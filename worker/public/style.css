@@ -180,18 +180,24 @@ details > summary .count { color: var(--muted); font-weight: 400; }
           padding: 10px; border-radius: 8px; margin: 8px 0; }
 .secret p { margin: 4px 0 8px; font-family: system-ui, sans-serif; }
 a { color: var(--accent); }
-/* The Challenge tab. */
-#challenge h3 { font-size: 15px; margin: 16px 0 4px; }
-#challenge > div:first-child h3 { margin-top: 0; }
-.friend { padding: 12px 0 8px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
-.friend-head { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
-.friend-head h3 { margin: 0 !important; }
-.friend-head span { flex: 1; }
+/* The Challenge tab: your name, one block per friend, pairing, then your own spending. */
+#challenge h3 { font-size: 16px; margin: 0 0 4px; }
+#challenge .section, .friend { padding: 14px 0; border-top: 1px solid var(--line); }
+#challenge > :first-child { border-top: 0; padding-top: 4px; }
+.me { margin: 0; } .me b { color: var(--accent); }
+button.link { padding: 0 4px; background: none; border: 0; color: var(--accent); font-size: 14px; text-decoration: underline; }
+.friend-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px 12px; margin-bottom: 8px; }
+.friend-head h3 { margin: 0; } .friend-head .them { color: var(--s2); }
+.friend-head small { display: block; }
 .friend-head button { padding: 6px 10px; font-size: 13px; }
-.friend select { width: auto; padding: 6px 8px; }
 .scores { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0; }
-.score { display: flex; flex-direction: column; padding: 8px 10px; background: var(--bg); border-radius: 10px; }
-.score b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.score { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: var(--bg); border-radius: 10px; }
+.score > b { font-size: 20px; font-variant-numeric: tabular-nums; }
+.tally { display: flex; gap: 14px; }
+.tally span { display: flex; flex-direction: column; } .tally b { font-size: 22px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.tally small { color: var(--muted); font-size: 12px; max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.how { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0; }
+.how select { width: auto; padding: 6px 8px; }
 .challenge-chart { display: block; width: 100%; height: auto; margin: 8px 0 0; }
 .challenge-chart text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .challenge-chart .grid { stroke: var(--line); }
@@ -204,5 +210,7 @@ a { color: var(--accent); }
 .check { display: flex; align-items: center; gap: 8px; }
 .check input { width: auto; }
 .check small { display: block; color: var(--muted); }
-#challenge details { margin: 8px 0; }
+#challenge details { margin: 6px 0 0; }
+#challenge details > summary { cursor: pointer; padding: 4px 0; }
 #challenge .secret div { margin: 6px 0; }
+@media (max-width: 520px) { .scores { grid-template-columns: 1fr 1fr; } }

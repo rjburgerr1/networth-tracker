@@ -183,6 +183,13 @@ const cleanName = (v) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, 40
 const newKey = () => "nwf_" + b64url(crypto.getRandomValues(new Uint8Array(32)));
 const myName = async (env) => (await getSetting(env, "challenge_name")) || "";
 
+/** A random id for this Worker, so it can't pair with itself through a second address. */
+async function instanceId(env) {
+  let id = await getSetting(env, "instance_id");
+  if (!id) { id = crypto.randomUUID(); await setSetting(env, "instance_id", id); }
+  return id;
+}
+
 function checkKey(v) {
   if (typeof v !== "string" || !KEY_RE.test(v)) throw new HttpError(502, "Your friend's Worker sent back something unexpected.");
   return v;
@@ -298,7 +305,9 @@ async function acceptInvite(request, env) {
   const secret = String(body.secret || "");
   if (!/^[A-Za-z0-9_-]{40,}$/.test(secret)) throw new HttpError(400, "Invalid invite.");
   const url = checkFriendUrl(env, body.url);
-  if (url === new URL(request.url).origin) throw new HttpError(400, "That's this Worker's own invite.");
+  if (url === new URL(request.url).origin || body.instance === (await instanceId(env))) {
+    throw new HttpError(400, "That's your own invite. Send it to your friend to paste into their Worker.");
+  }
   const theirKey = checkKey(body.key);
   // Deleting it first means an invite works once, even if it's used twice at the same moment.
   const { meta } = await env.DB.prepare("DELETE FROM friend_invites WHERE secret_hash = ? AND expires_at > ?")
@@ -442,7 +451,7 @@ async function joinFriend(request, env) {
     res = await fetch(url + "/api/peer/accept", {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ secret: invite.secret, url: own, key: myKey, name }),
+      body: JSON.stringify({ secret: invite.secret, url: own, key: myKey, name, instance: await instanceId(env) }),
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
   } catch {
