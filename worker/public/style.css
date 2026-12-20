@@ -58,8 +58,11 @@ h2 { font-size: 17px; margin: 0 0 8px; }
 .graph-body { padding: 16px; }
 .graph-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .graph-head h2 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-#graph-day, #graph-note { margin: 0; }
-#graph-note:empty { display: none; }
+#graph-day, #graph-note, #graph-ahead-note { margin: 0; }
+#graph-note:empty, #graph-ahead-note:empty { display: none; }
+.graph-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 16px; }
+#graph-ahead-label { display: flex; align-items: center; gap: 6px; }
+#graph-ahead { width: auto; padding: 6px 8px; }
 #graph-plot { height: min(420px, 48dvh); margin: 12px 0; touch-action: pan-y; cursor: crosshair; border-radius: 8px; }
 #graph-plot svg { display: block; }
 #graph-plot text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -67,8 +70,10 @@ h2 { font-size: 17px; margin: 0 0 8px; }
 #graph-plot .line { fill: none; stroke: var(--muted); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 #graph-plot .dot { fill: var(--muted); stroke: var(--card); stroke-width: 2; }
 #graph-plot .cursor { stroke: var(--muted); stroke-dasharray: 3 3; }
-#graph-plot .pos .line { stroke: var(--pos); } #graph-plot .pos .dot { fill: var(--pos); }
-#graph-plot .neg .line { stroke: var(--neg); } #graph-plot .neg .dot { fill: var(--neg); }
+#graph-plot .line.ahead { stroke-dasharray: 6 5; }
+#graph-plot .band { fill: var(--muted); opacity: .16; }
+#graph-plot .line.pos { stroke: var(--pos); } #graph-plot .dot.pos { fill: var(--pos); }
+#graph-plot .line.neg { stroke: var(--neg); } #graph-plot .dot.neg { fill: var(--neg); }
 #graph-range { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 12px 0; }
 #graph-presets { display: flex; gap: 4px; }
 #graph-presets button { padding: 7px 10px; font-size: 14px; background: transparent; color: var(--muted); }

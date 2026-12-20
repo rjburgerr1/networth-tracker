@@ -209,11 +209,13 @@ function debtForm(today, debt, save) {
   const payment = el("input", { inputmode: "decimal", placeholder: "Empty if none" });
   const frequency = select(Object.entries(FREQUENCY));
   const next = el("input", { type: "date", min: today });
+  const rate = el("input", { inputmode: "decimal", placeholder: "Optional, e.g. 6.5" });
   frequency.value = debt?.frequency || "monthly";
   if (debt) {
     name.value = debt.name;
     payment.value = debt.payment_cents ? (debt.payment_cents / 100).toFixed(2) : "";
     next.value = debt.next_day || "";
+    rate.value = debt.rate ?? "";
   }
   const needDate = () => { next.required = payment.value.trim() !== ""; };
   payment.addEventListener("input", needDate);
@@ -221,12 +223,13 @@ function debtForm(today, debt, save) {
   return el("form", { class: "row", onsubmit: (ev) => {
     ev.preventDefault();
     guarded(async () => {
-      await save({ name: name.value, balance: balance?.value, payment: payment.value, frequency: frequency.value, next_day: next.value });
+      await save({ name: name.value, balance: balance?.value, payment: payment.value, frequency: frequency.value, next_day: next.value, rate: rate.value });
       await load();
     });
   } },
     field("Name", name), balance && field("What you owe now", balance), field("Automatic payment", payment),
     field("How often", frequency), field("Next payment", next),
+    field("Yearly interest %, for projections", rate),
     el("button", { type: "submit" }, debt ? "Save" : "Add debt"));
 }
 
@@ -246,8 +249,9 @@ function changeForm(debt) {
 }
 
 function debtSchedule(d) {
-  if (!d.payment_cents) return "No automatic payment";
-  return `${fmt(d.payment_cents)} ${FREQUENCY[d.frequency]}` + (d.owed_cents ? ` · next ${showDay(d.next_day)}` : " · paid off");
+  const interest = d.rate ? ` · ${d.rate}% interest` : "";
+  if (!d.payment_cents) return "No automatic payment" + interest;
+  return `${fmt(d.payment_cents)} ${FREQUENCY[d.frequency]}` + (d.owed_cents ? ` · next ${showDay(d.next_day)}` : " · paid off") + interest;
 }
 
 function renderDebts(s) {

@@ -6,6 +6,8 @@
 //   APP_SECRET            long random string; signs sessions and encrypts the SimpleFIN access URL
 //   SIMPLEFIN_ACCESS_URL  optional; otherwise connect from the admin page
 
+import { nextPaymentDay, shiftDay } from "../public/projection.js";
+
 const DAY = 86400;
 const SESSION_SECONDS = 30 * DAY;
 const STALE_AFTER_SECONDS = 3 * DAY;
@@ -89,7 +91,7 @@ async function api(request, env, url, ctx) {
 
   let m;
   if ((m = path.match(/^\/api\/history\/([^/]+)$/)) && method === "GET") {
-    return json({ points: await itemHistory(env, decodeURIComponent(m[1])) });
+    return json(await itemHistory(env, decodeURIComponent(m[1])));
   }
   if ((m = path.match(/^\/api\/accounts\/([^/]+)$/)) && method === "PATCH") {
     const body = await readJson(request);
@@ -385,14 +387,6 @@ async function logSync(env, ok, message) {
 const FREQUENCIES = ["weekly", "biweekly", "monthly"];
 const MAX_CENTS = 1e14;
 
-/** The payment day after `day`. Monthly payments use the last day of months that are too short. */
-export function nextPaymentDay(day, frequency, monthDay) {
-  if (frequency !== "monthly") return shiftDay(day, frequency === "weekly" ? 7 : 14);
-  const [year, month] = day.split("-").map(Number);
-  const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate(); // of the following month
-  return new Date(Date.UTC(year, month, Math.min(monthDay, last))).toISOString().slice(0, 10);
-}
-
 async function postDuePayments(env) {
   const today = localDay(env);
   const { results: due } = await env.DB.prepare(
@@ -453,7 +447,8 @@ async function checkDebtName(env, name, id = "") {
 function parseDebt(body, env, old) {
   const name = String(body.name || "").trim().slice(0, 60);
   if (!name) throw new HttpError(400, "Give the debt a name.");
-  const none = { name, payment: null, frequency: null, nextDay: null, monthDay: null };
+  const rate = parseRate(body.rate, old);
+  const none = { name, rate, payment: null, frequency: null, nextDay: null, monthDay: null };
   if (String(body.payment ?? "").trim() === "") return none;
   const payment = toCents(body.payment);
   if (payment == null || payment < 0 || payment > MAX_CENTS) {
@@ -468,7 +463,17 @@ function parseDebt(body, env, old) {
   if (nextDay < localDay(env)) throw new HttpError(400, "The next payment can't be in the past.");
   // An unchanged date keeps its day of the month: the 31st may be showing as Feb 28.
   const monthDay = old && old.next_day === nextDay && old.frequency === body.frequency ? old.month_day : Number(nextDay.slice(8));
-  return { name, payment, frequency: body.frequency, nextDay, monthDay };
+  return { name, rate, payment, frequency: body.frequency, nextDay, monthDay };
+}
+
+/** Yearly interest in percent, or null. Left as it was if the page didn't send one. */
+function parseRate(value, old) {
+  if (value === undefined) return old?.rate ?? null;
+  const text = String(value ?? "").replace("%", "").trim();
+  if (text === "") return null;
+  const rate = Number(text);
+  if (!(rate >= 0 && rate <= 100)) throw new HttpError(400, "Enter the yearly interest as a percentage from 0 to 100, like 6.5, or leave it empty.");
+  return rate;
 }
 
 function parseOwed(value) {
@@ -484,8 +489,8 @@ async function addDebt(request, env) {
   await checkDebtName(env, d.name);
   const id = crypto.randomUUID();
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO debts (id, name, payment_cents, frequency, next_day, month_day, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-      .bind(id, d.name, d.payment, d.frequency, d.nextDay, d.monthDay, now()),
+    env.DB.prepare("INSERT INTO debts (id, name, payment_cents, frequency, next_day, month_day, rate, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(id, d.name, d.payment, d.frequency, d.nextDay, d.monthDay, d.rate, now()),
     env.DB.prepare("INSERT INTO debt_events (debt_id, day, kind, change_cents, created_at) VALUES (?, ?, 'start', ?, ?)")
       .bind(id, localDay(env), owed, now()),
   ]);
@@ -497,8 +502,8 @@ async function editDebt(request, env, id) {
   const body = await readJson(request);
   const d = parseDebt(body, env, await getDebt(env, id));
   await checkDebtName(env, d.name, id);
-  await env.DB.prepare("UPDATE debts SET name = ?, payment_cents = ?, frequency = ?, next_day = ?, month_day = ? WHERE id = ?")
-    .bind(d.name, d.payment, d.frequency, d.nextDay, d.monthDay, id).run();
+  await env.DB.prepare("UPDATE debts SET name = ?, payment_cents = ?, frequency = ?, next_day = ?, month_day = ?, rate = ? WHERE id = ?")
+    .bind(d.name, d.payment, d.frequency, d.nextDay, d.monthDay, d.rate, id).run();
   await snapshot(env);
   return json({ ok: true });
 }
@@ -572,12 +577,6 @@ function localDay(env, date = new Date()) {
   }).format(date);
 }
 
-function shiftDay(day, delta) {
-  const d = new Date(day + "T12:00:00Z");
-  d.setUTCDate(d.getUTCDate() + delta);
-  return d.toISOString().slice(0, 10);
-}
-
 async function snapshot(env) {
   const { total } = await currentTotal(env);
   const day = localDay(env);
@@ -616,20 +615,22 @@ async function totalHistory(env) {
   return [...results.map((r) => [r.day, r.total_cents]), [today, total]];
 }
 
-/** One account, manual entry or debt, with the sign it is stored with. */
+/** One account, manual entry or debt, with the sign it is stored with. A debt comes with its payment plan. */
 async function itemHistory(env, id) {
   const { accounts, manual, debts } = await currentTotal(env);
   const today = localDay(env);
-  if (debts.some((d) => d.id === id)) {
+  const debt = debts.find((d) => d.id === id);
+  if (debt) {
     const { results } = await env.DB.prepare("SELECT day, change_cents FROM debt_events WHERE debt_id = ?").bind(id).all();
-    return debtTrend(results, "", today);
+    const { payment_cents, frequency, next_day, month_day, rate } = debt;
+    return { points: debtTrend(results, "", today), debt: { payment_cents, frequency, next_day, month_day, rate } };
   }
   const item = accounts.find((a) => a.id === id) || manual.find((e) => e.id === id);
   if (!item) throw new HttpError(404, "That item no longer exists.");
   const { results } = await env.DB.prepare(
     "SELECT day, balance_cents FROM balance_history WHERE item_id = ? AND day < ? ORDER BY day",
   ).bind(id, today).all();
-  return [...results.map((r) => [r.day, r.balance_cents]), [today, item.balance_cents ?? item.amount_cents]];
+  return { points: [...results.map((r) => [r.day, r.balance_cents]), [today, item.balance_cents ?? item.amount_cents]] };
 }
 
 async function summary(env) {
@@ -702,7 +703,7 @@ async function adminState(env) {
       const mine = events.filter((e) => e.debt_id === d.id);
       return {
         id: d.id, name: d.name, owed_cents: d.owed_cents, payment_cents: d.payment_cents,
-        frequency: d.frequency, next_day: d.next_day, trend: debtTrend(mine, trendStart, today),
+        frequency: d.frequency, next_day: d.next_day, rate: d.rate, trend: debtTrend(mine, trendStart, today),
         events: mine.slice(0, 24).map((e) => ({
           id: e.id, day: e.day, kind: e.kind, change_cents: e.change_cents, note: e.note, can_undo: canUndo(e, mine),
         })),

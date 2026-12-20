@@ -18,6 +18,7 @@ It runs on your own free **Cloudflare Worker**. Nothing is shared with anyone el
 - **Total**, **change since yesterday**, **change over 30 days**, and a 90-day chart (wall display).
 - A **small trend graph** beside each account, manual entry and debt on the admin page, covering up to 90 days. Green means the change helped your net worth, red means it hurt, and gray means no change. The wall display's chart uses green and red the same way. Accounts and manual entries build theirs from daily balances, starting the day you install the version that has it.
 - A **large graph** of everything saved so far, opened by selecting a small graph or the net worth total on the admin page. Hover, drag or use the arrow keys to see the balance on a day; Pick a range (1M to 1Y, year to date, all, or your own dates) to see its change, high, low and average. **Daily balances** lists every day in the range.
+- **Projections** of 3 months to 5 years on the large graph, drawn as a dashed line. Debts follow their payment schedule and show a payoff date. Everything else continues the trend of its last 90 days, with a shaded likely range, once 30 days of balances are saved. These are estimates: a one-off jump, such as adding an account, affects the trend until it is 90 days old.
 - **Warnings** when a bank connection needs you to sign in again, when SimpleFIN hasn't synced in 12 hours, or when the bank hasn't updated an account in 3+ days.
 - Accounts that aren't in US dollars (for example crypto that SimpleFIN reports in coins) are **listed but left out of the total**, so they never get added as if they were dollars.
 
@@ -70,7 +71,7 @@ For a debt SimpleFIN can't see, such as an IRS payment plan, open the **Debts** 
 
 **Record change** is for anything outside the schedule: an extra payment, an added charge, or the exact balance from your latest statement. **History** lists every change, and recent ones can be undone (for example a payment that didn't go through).
 
-This only tracks payments; it never makes them. Interest isn't calculated, so set the exact balance now and then. Do that after your latest payment shows up in the lender's balance, or that payment won't be counted.
+This only tracks payments; it never makes them. Interest isn't added to what you owe, so set the exact balance now and then. Do that after your latest payment shows up in the lender's balance, or that payment won't be counted. If you enter a debt's yearly interest, only its projection uses it.
 
 ## Student loans (Nelnet)
 

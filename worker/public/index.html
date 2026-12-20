@@ -124,10 +124,25 @@
         <label class="small">To <input type="date" id="graph-to"></label>
       </div>
     </div>
-    <p id="graph-value" class="total"></p>
-    <p id="graph-day" class="muted small"></p>
+    <div class="graph-top">
+      <div>
+        <p id="graph-value" class="total"></p>
+        <p id="graph-day" class="muted small"></p>
+      </div>
+      <label id="graph-ahead-label" class="muted small" hidden>Project ahead
+        <select id="graph-ahead">
+          <option value="0">Off</option>
+          <option value="3">3 months</option>
+          <option value="6">6 months</option>
+          <option value="12">1 year</option>
+          <option value="24">2 years</option>
+          <option value="60">5 years</option>
+        </select>
+      </label>
+    </div>
     <div id="graph-plot" role="slider" tabindex="0" aria-label="Day"></div>
     <p id="graph-note" class="muted small"></p>
+    <p id="graph-ahead-note" class="muted small"></p>
     <dl id="graph-stats"></dl>
     <details id="graph-table">
       <summary class="small">Daily balances</summary>
@@ -136,6 +151,6 @@
   </div>
 </dialog>
 <script src="/admin.js"></script>
-<script src="/graph.js"></script>
+<script type="module" src="/graph.js"></script>
 </body>
 </html>
