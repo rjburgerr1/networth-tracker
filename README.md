@@ -98,6 +98,15 @@ ID.me won't work here, because it blocks browsers controlled by a script. If tha
 
 As with Nelnet, a change of more than 20% and $1,000 needs `--force`. Keep the entry's name, or the next run adds a second one. The IRS adds interest and penalties over time, so the saved number slowly falls behind until you run it again.
 
+## Spending challenge with a friend
+
+If a friend runs this app too, the **Challenge** tab pairs your two Workers so you can see who spent less each day.
+
+- **Spending** is money out of your checking and credit card accounts, minus refunds on a card. Moves between your own accounts (a card payment, a transfer to savings) are matched by amount within 4 days and don't count, and neither do deposits. Choose which accounts count, and count or skip any transaction, in the tab. Transactions come from SimpleFIN with each sync (60 days the first time). Pending ones wait until they post, so the last 3 days can still change and aren't scored yet.
+- **Scoring:** each day's spending as a percent of your usual day (your average over the 30 days before), so different budgets compete fairly. Lower wins. If you both share dollars, either of you can compare dollars instead.
+- **Pairing:** one of you selects **Create invite** and sends it (it works once, for 24 hours); the other pastes it and selects **Pair with invite**. Both of you need this version deployed. **Unpair** stops it on both sides.
+- **What your friend sees:** only the daily percent, plus the dollars you spend each day if you tick that. Never your accounts, transactions, balances or net worth. Each Worker reads the other's every 2 hours, or when you select **Refresh**.
+
 ## Put it on a wall monitor
 
 Pair the screen. There is no key to copy:

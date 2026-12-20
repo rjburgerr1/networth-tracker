@@ -132,17 +132,80 @@ async function pair() {
 }
 $("new-code").addEventListener("click", pair);
 
-// Nudge the content a little every few minutes so a static image doesn't burn into the screen.
-function drift() {
-  const x = (Math.random() - 0.5) * 4, y = (Math.random() - 0.5) * 4;
-  $("stage").style.transform = `translate(${x}vw, ${y}vh)`;
-}
-
 // Ask the browser to keep the screen on, where supported.
 async function stayAwake() {
   try { if ("wakeLock" in navigator) await navigator.wakeLock.request("screen"); } catch {}
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { stayAwake(); if (key) refresh(); } });
+
+// Per-screen layout: size, rotation and which parts to show. Kept in this browser only, so each
+// screen can be set up for where it hangs. Tap the screen (or press S) to change it.
+const LAYOUT = "nw.layout";
+const DEFAULT_LAYOUT = { scale: 100, rotation: 0, hide: [] };
+
+function loadLayout() {
+  try { return { ...DEFAULT_LAYOUT, ...JSON.parse(localStorage.getItem(LAYOUT) || "{}") }; }
+  catch { return { ...DEFAULT_LAYOUT }; }
+}
+let layout = loadLayout();
+
+function applyLayout() {
+  const root = document.documentElement;
+  const scale = Math.min(150, Math.max(50, Number(layout.scale) || 100));
+  const rot = [0, 90, 180, 270].includes(layout.rotation) ? layout.rotation : 0;
+  root.style.setProperty("--scale", String(scale / 100));
+  root.style.setProperty("--rot", rot + "deg");
+  root.classList.toggle("sideways", rot === 90 || rot === 270);
+  for (const el of document.querySelectorAll("[data-part]")) el.classList.toggle("off", layout.hide.includes(el.dataset.part));
+  $("scale").value = scale;
+  $("scale-value").textContent = scale + "%";
+  $("rotation-value").textContent = rot + "°";
+  for (const c of document.querySelectorAll("#parts input")) c.checked = !layout.hide.includes(c.value);
+}
+
+function saveLayout(changes) {
+  layout = { ...layout, ...changes };
+  localStorage.setItem(LAYOUT, JSON.stringify(layout));
+  applyLayout();
+  idleClose();
+}
+
+let closeTimer = 0;
+function idleClose() { // a panel left open would otherwise sit on the wall forever
+  clearTimeout(closeTimer);
+  closeTimer = setTimeout(closeSettings, 60 * 1000);
+}
+function openSettings() {
+  $("settings").hidden = false;
+  document.documentElement.classList.add("setting");
+  idleClose();
+}
+function closeSettings() {
+  clearTimeout(closeTimer);
+  $("settings").hidden = true;
+  document.documentElement.classList.remove("setting");
+}
+
+const nudgeScale = (d) => saveLayout({ scale: Math.min(150, Math.max(50, Number($("scale").value) + d)) });
+$("scale").addEventListener("input", (e) => saveLayout({ scale: Number(e.target.value) }));
+$("scale-down").addEventListener("click", () => nudgeScale(-5));
+$("scale-up").addEventListener("click", () => nudgeScale(5));
+$("rotate").addEventListener("click", () => saveLayout({ rotation: ((Number(layout.rotation) || 0) + 90) % 360 }));
+$("parts").addEventListener("change", () => {
+  saveLayout({ hide: [...document.querySelectorAll("#parts input")].filter((c) => !c.checked).map((c) => c.value) });
+});
+$("settings-reset").addEventListener("click", () => saveLayout({ ...DEFAULT_LAYOUT }));
+$("settings-done").addEventListener("click", closeSettings);
+$("settings").addEventListener("click", (e) => e.stopPropagation());
+document.addEventListener("click", (e) => {
+  if (e.target.closest("button")) return; // e.g. "Get a New Code"
+  if ($("settings").hidden) openSettings(); else closeSettings();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeSettings();
+  else if ((e.key === "s" || e.key === "S") && $("settings").hidden) openSettings();
+});
+applyLayout();
 
 if (!key) {
   pair();
@@ -151,7 +214,6 @@ if (!key) {
   refresh();
   stayAwake();
   setInterval(refresh, REFRESH_MS);
-  setInterval(drift, 3 * 60 * 1000);
   // Reload once a day to pick up page updates and clear any memory build-up.
   setTimeout(() => location.reload(), 24 * 3600 * 1000);
 }

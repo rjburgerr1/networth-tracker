@@ -12,9 +12,9 @@
   <section id="login" class="card" hidden>
     <h1>Net Worth</h1>
     <form id="login-form">
-      <input id="password" type="password" placeholder="Admin password" autocomplete="current-password" required>
+      <input id="password" type="password" placeholder="Admin Password" autocomplete="current-password" required>
       <button type="button" id="show-password" class="secondary" aria-controls="password" aria-label="Show password">Show</button>
-      <button type="submit">Sign in</button>
+      <button type="submit">Sign In</button>
     </form>
     <p id="login-error" class="status"></p>
   </section>
@@ -22,16 +22,16 @@
   <div id="app" hidden>
     <header class="card total-card">
       <div>
-        <p class="label">Net worth</p>
-        <button type="button" id="total-graph" title="Open the net worth graph">
+        <p class="label">Net Worth</p>
+        <button type="button" id="total-graph" title="Open the Net Worth Graph">
           <span id="total" class="total">–</span>
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><polyline points="3,17 9,11 13,15 21,6"/></svg>
         </button>
       </div>
       <div class="row">
-        <button type="button" id="sync">Sync now</button>
-        <a id="open-display" class="button secondary" href="/display">Open wall display</a>
-        <button type="button" id="logout" class="secondary">Sign out</button>
+        <button type="button" id="sync">Sync Now</button>
+        <a id="open-display" class="button secondary" href="/display">Open Wall Display</a>
+        <button type="button" id="logout" class="secondary">Sign Out</button>
       </div>
       <p id="changes" class="muted"></p>
       <ul id="warnings" class="warnings"></ul>
@@ -42,6 +42,7 @@
       <button type="button" role="tab" id="tab-accounts" aria-controls="panel-accounts" aria-selected="true">Accounts</button>
       <button type="button" role="tab" id="tab-manual" aria-controls="panel-manual" aria-selected="false" tabindex="-1">Manual</button>
       <button type="button" role="tab" id="tab-debts" aria-controls="panel-debts" aria-selected="false" tabindex="-1">Debts</button>
+      <button type="button" role="tab" id="tab-challenge" aria-controls="panel-challenge" aria-selected="false" tabindex="-1">Challenge</button>
       <button type="button" role="tab" id="tab-devices" aria-controls="panel-devices" aria-selected="false" tabindex="-1">Devices</button>
       <button type="button" role="tab" id="tab-simplefin" aria-controls="panel-simplefin" aria-selected="false" tabindex="-1">SimpleFIN</button>
     </div>
@@ -53,7 +54,7 @@
     </section>
 
     <section class="card" id="panel-manual" role="tabpanel" aria-labelledby="tab-manual" hidden>
-      <h2>Manual debits and credits</h2>
+      <h2>Manual Debits and Credits</h2>
       <p class="muted small">Positive adds to net worth (a car, cash, money owed to you). Negative subtracts (a loan, money you owe).</p>
       <form id="manual-form" class="row">
         <input id="manual-name" placeholder="Name, e.g. Car" required maxlength="60">
@@ -64,48 +65,53 @@
     </section>
 
     <section class="card" id="panel-debts" role="tabpanel" aria-labelledby="tab-debts" hidden>
-      <h2>Debts with automatic payments</h2>
-      <p class="muted small">Enter what you owe and your regular payment. Each payment comes off the balance on its date. Use "Record change" for an extra payment, a new charge, or to match the exact balance.</p>
+      <h2>Debts With Automatic Payments</h2>
+      <p class="muted small">Enter what you owe and your regular payment. Each payment comes off the balance on its date. Use "Record Change" for an extra payment, a new charge, or to match the exact balance.</p>
       <ul id="debts" class="list"></ul>
       <details id="debt-add">
-        <summary>Add a debt</summary>
+        <summary>Add a Debt</summary>
         <div id="debt-add-form"></div>
       </details>
     </section>
 
+    <section class="card" id="panel-challenge" role="tabpanel" aria-labelledby="tab-challenge" hidden>
+      <h2>Spending challenge</h2>
+      <p class="muted small">Pair with a friend who runs this app and see who spends less each day. Your friend's Worker sees only the scores you choose to share.</p>
+      <div id="challenge"></div>
+    </section>
+
     <section class="card" id="panel-devices" role="tabpanel" aria-labelledby="tab-devices" hidden>
-      <h2>Wall displays and phones</h2>
-      <p class="muted small">Each display or phone gets its own read-only key. It can see the totals and nothing else. Remove a key to cut that device off.</p>
-      <p class="small"><b>This device:</b> press "Open wall display" at the top of this page. It pairs by itself.</p>
-      <p class="small"><b>Another screen:</b> open <b id="display-address"></b> on it, then enter the code it shows.</p>
+      <h2>Devices</h2>
+      <ul id="keys" class="list"></ul>
+      <p id="keys-empty" class="muted small" hidden>No devices yet.</p>
       <form id="pair-form" class="row">
-        <input id="pair-code" placeholder="Code, e.g. 123 456" aria-label="Pairing code" required inputmode="numeric" autocomplete="off" maxlength="7">
-        <input id="pair-name" placeholder="Name, e.g. Kitchen tablet" aria-label="Name for the screen" maxlength="40">
+        <input id="pair-code" placeholder="Code" aria-label="Pairing code" required inputmode="numeric" autocomplete="off" maxlength="7">
+        <input id="pair-name" placeholder="Name" aria-label="Name for the screen" maxlength="40">
         <button type="submit">Pair</button>
       </form>
+      <p class="muted small">Get a code by opening <b id="display-address"></b> on the screen.</p>
       <p id="pair-result" class="small" role="status"></p>
       <details>
-        <summary class="small">Use a link or key instead</summary>
+        <summary class="small">Pair With a Link Instead</summary>
         <form id="key-form" class="row">
-          <input id="key-name" placeholder="Name, e.g. Living room monitor" maxlength="40">
-          <button type="submit">Create key</button>
+          <input id="key-name" placeholder="Name" aria-label="Name for the device" maxlength="40">
+          <button type="submit">Create Link</button>
         </form>
         <div id="new-key" class="secret" hidden></div>
       </details>
-      <ul id="keys" class="list"></ul>
     </section>
 
     <section class="card" id="panel-simplefin" role="tabpanel" aria-labelledby="tab-simplefin" hidden>
-      <h2>SimpleFIN connection</h2>
+      <h2>SimpleFIN Connection</h2>
       <p id="conn-state" class="muted"></p>
       <p class="small">Get a setup token at <a href="https://beta-bridge.simplefin.org" target="_blank" rel="noopener noreferrer">SimpleFIN Bridge</a>. It works only once. The resulting access URL is stored encrypted on your Worker and never shown again.</p>
       <textarea id="token" rows="3" placeholder="Paste a setup token" spellcheck="false" autocomplete="off"></textarea>
       <div class="row">
         <button type="button" id="connect">Connect</button>
-        <button type="button" id="disconnect" class="danger">Forget connection</button>
+        <button type="button" id="disconnect" class="danger">Forget Connection</button>
       </div>
       <details>
-        <summary class="small">Recent syncs</summary>
+        <summary class="small">Recent Syncs</summary>
         <ul id="log" class="list small"></ul>
       </details>
     </section>
@@ -131,32 +137,32 @@
       </div>
       <div class="graph-tools">
         <select id="graph-compare" aria-label="Compare with" hidden></select>
-        <label id="graph-percent-label" class="muted small" hidden><input type="checkbox" id="graph-percent"> % change</label>
-        <label id="graph-ahead-label" class="muted small" hidden>Project ahead
+        <label id="graph-percent-label" class="muted small" hidden><input type="checkbox" id="graph-percent"> % Change</label>
+        <label id="graph-ahead-label" class="muted small" hidden>Project Ahead
           <select id="graph-ahead">
             <option value="0">Off</option>
-            <option value="3">3 months</option>
-            <option value="6">6 months</option>
-            <option value="12">1 year</option>
-            <option value="24">2 years</option>
-            <option value="60">5 years</option>
+            <option value="3">3 Months</option>
+            <option value="6">6 Months</option>
+            <option value="12">1 Year</option>
+            <option value="24">2 Years</option>
+            <option value="60">5 Years</option>
           </select>
         </label>
       </div>
     </div>
     <div id="graph-plot" role="slider" tabindex="0" aria-label="Day"></div>
     <ul id="graph-series" class="small" hidden></ul>
-    <p id="graph-legend" class="muted small" hidden><span class="key">As things are</span><span class="key changed">With your change</span></p>
+    <p id="graph-legend" class="muted small" hidden><span class="key">As Things Are</span><span class="key changed">With Your Change</span></p>
     <p id="graph-note" class="muted small"></p>
     <p id="graph-marks-note" class="muted small"></p>
     <p id="graph-goal-note" class="small"></p>
     <p id="graph-ahead-note" class="muted small"></p>
     <details id="graph-plan">
-      <summary class="small">Goals and what-ifs</summary>
+      <summary class="small">Goals and What-Ifs</summary>
       <form id="goal-form" class="row">
         <label class="field small">Goal <input id="goal-amount" required inputmode="decimal" placeholder="e.g. 10000"></label>
-        <label class="field small">Reach it by (optional) <input id="goal-day" type="date"></label>
-        <button type="submit">Save goal</button>
+        <label class="field small">Reach It By (Optional) <input id="goal-day" type="date"></label>
+        <button type="submit">Save Goal</button>
         <button type="button" id="goal-remove" class="danger">Remove</button>
       </form>
       <p id="goal-error" class="status" role="alert"></p>
@@ -170,12 +176,13 @@
     <dl id="graph-stats"></dl>
     <button type="button" id="graph-csv" class="secondary" hidden>Download CSV</button>
     <details id="graph-table">
-      <summary class="small">Daily balances</summary>
+      <summary class="small">Daily Balances</summary>
       <ul id="graph-days" class="list small"></ul>
     </details>
   </div>
 </dialog>
 <script src="/admin.js"></script>
+<script src="/challenge.js"></script>
 <script type="module" src="/graph.js"></script>
 </body>
 </html>

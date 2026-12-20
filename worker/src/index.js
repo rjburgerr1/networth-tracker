@@ -7,6 +7,7 @@
 //   SIMPLEFIN_ACCESS_URL  optional; otherwise connect from the admin page
 
 import { nextPaymentDay, shiftDay } from "../public/projection.js";
+import { challengeApi, peerApi, pullFriends, saveTransactions, transactionsStart } from "./challenge.js";
 
 const DAY = 86400;
 const SESSION_SECONDS = 30 * DAY;
@@ -36,6 +37,7 @@ export default {
   async scheduled(_event, env, ctx) {
     checkConfig(env);
     ctx.waitUntil(syncSimplefin(env).catch((e) => console.error("scheduled sync", e)));
+    ctx.waitUntil(pullFriends(env).catch((e) => console.error("friend feeds", e)));
   },
 };
 
@@ -70,8 +72,15 @@ async function api(request, env, url, ctx) {
     return json(await summary(env), 200, { "Cache-Control": "no-store" });
   }
 
+  // Called by a paired friend's Worker, with its own key.
+  const peer = await peerApi(request, env, path, method);
+  if (peer) return peer;
+
   // Everything below needs the admin session.
   if (!(await isAdmin(request, env))) throw new HttpError(401, "Please sign in.");
+
+  const challenge = await challengeApi(request, env, path, method);
+  if (challenge) return challenge;
 
   if (path === "/api/state" && method === "GET") return json(await adminState(env));
   if (path === "/api/history" && method === "GET") return json(await totalHistory(env));
@@ -117,6 +126,7 @@ async function api(request, env, url, ctx) {
     await env.DB.batch([
       env.DB.prepare("DELETE FROM balance_history WHERE item_id = ?").bind(id),
       env.DB.prepare("DELETE FROM goals WHERE item_id = ?").bind(id),
+      env.DB.prepare("DELETE FROM transactions WHERE account_id = ?").bind(id),
       env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(id),
     ]);
     await snapshot(env);
@@ -326,12 +336,14 @@ async function syncSimplefin(env) {
   let message;
   try {
     const { base, auth } = splitAccessUrl(accessUrl, env);
-    const res = await fetch(`${base}/accounts?balances-only=1&version=2`, {
+    // Posted transactions come in the same request, for the spending challenge.
+    const res = await fetch(`${base}/accounts?version=2&start-date=${await transactionsStart(env)}`, {
       headers: { Authorization: auth, Accept: "application/json" },
     });
     if (res.status === 403) throw new Error("SimpleFIN rejected the access URL. Reconnect with a new setup token.");
     if (!res.ok) throw new Error(`SimpleFIN returned ${res.status}.`);
-    const { accounts, errors } = parseSimplefin(await res.json());
+    const data = await res.json();
+    const { accounts, errors } = parseSimplefin(data);
 
     const t = now();
     const stmts = accounts.map((a) => env.DB.prepare(
@@ -341,6 +353,8 @@ async function syncSimplefin(env) {
          balance_cents = excluded.balance_cents, balance_date = excluded.balance_date, seen_at = excluded.seen_at`,
     ).bind(a.id, a.name, a.org, a.currency, a.cents, a.balanceDate, t));
     if (stmts.length) await env.DB.batch(stmts);
+    // A problem with transactions shouldn't stop balances from updating.
+    await saveTransactions(env, data).catch((e) => console.error("saving transactions", e));
 
     await setSetting(env, "last_sync_ok", String(t));
     await setSetting(env, "last_errors", JSON.stringify(errors));
@@ -873,12 +887,20 @@ async function encrypt(env, plain) {
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await aesKey(env), enc.encode(plain)));
   return b64url(iv) + "." + b64url(ct);
 }
-async function decrypt(env, stored) {
+async function decrypt(env, stored, what) {
   try {
     const [iv, ct] = stored.split(".");
     const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64url(iv) }, await aesKey(env), unb64url(ct));
     return new TextDecoder().decode(pt);
   } catch {
-    throw new HttpError(500, "Couldn't decrypt the stored SimpleFIN connection. Was APP_SECRET changed? Reconnect SimpleFIN.");
+    throw new HttpError(500, what
+      ? `Couldn't decrypt ${what}. Was APP_SECRET changed? Pair again.`
+      : "Couldn't decrypt the stored SimpleFIN connection. Was APP_SECRET changed? Reconnect SimpleFIN.");
   }
 }
+
+// For the spending challenge (challenge.js).
+export {
+  HttpError, json, readJson, now, localDay, encrypt, decrypt, sha256Hex, b64url, unb64url,
+  getSetting, setSetting, accountValue, isForeign, isDay,
+};

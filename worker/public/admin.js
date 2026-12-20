@@ -73,7 +73,7 @@ function graphButton(item, sign, show, good) {
   }, small);
 }
 
-$("total-graph").addEventListener("click", () => openGraph({ name: "Net worth", path: "/api/history" }));
+$("total-graph").addEventListener("click", () => openGraph({ name: "Net Worth", path: "/api/history" }));
 
 function status(msg) { $("status").hidden = !msg; $("status").textContent = msg || ""; }
 
@@ -127,14 +127,15 @@ async function load() {
   $("total").textContent = fmt(sum.total_cents);
   $("total").className = "total " + cls(sum.total_cents);
   const parts = [];
-  if (sum.change_today_cents != null) parts.push("Today " + signed(sum.change_today_cents));
-  if (sum.change_30d_cents != null) parts.push("30 days " + signed(sum.change_30d_cents));
-  parts.push(sum.last_sync_ok ? "synced " + new Date(sum.last_sync_ok * 1000).toLocaleString() : "not synced yet");
-  $("changes").textContent = parts.join(" · ");
+  const delta = (label, cents) => [label + " ", el("span", { class: cents > 0 ? "pos" : cents < 0 ? "neg" : "" }, signed(cents))];
+  if (sum.change_today_cents != null) parts.push(delta("Today", sum.change_today_cents));
+  if (sum.change_30d_cents != null) parts.push(delta("30 Days", sum.change_30d_cents));
+  parts.push([sum.last_sync_ok ? "synced " + new Date(sum.last_sync_ok * 1000).toLocaleString() : "not synced yet"]);
+  $("changes").replaceChildren(...parts.flatMap((p, i) => (i ? [" · ", ...p] : p)));
   $("warnings").replaceChildren(...sum.warnings.map((w) => el("li", {}, "⚠ " + w)));
 
   compareItems = [
-    { name: "Net worth", path: "/api/history", sign: 1 },
+    { name: "Net Worth", path: "/api/history", sign: 1 },
     ...s.accounts.filter((a) => !a.foreign).map((a) => ({ name: a.name, path: historyPath(a), sign: a.flipped ? -1 : 1 })),
     ...s.debts.map((d) => ({ name: d.name, path: historyPath(d), sign: -1, debt: true })),
     ...s.manual.map((m) => ({ name: m.name, path: historyPath(m), sign: 1 })),
@@ -194,6 +195,7 @@ async function load() {
       }) }, "Remove"),
     ));
   }
+  $("keys-empty").hidden = s.keys.length > 0;
 
   $("conn-state").textContent = s.connected
     ? (s.connected_via_secret ? "Connected through the SIMPLEFIN_ACCESS_URL secret." : "Connected. The access URL is stored encrypted on your Worker.")
@@ -203,10 +205,12 @@ async function load() {
 
   $("log").replaceChildren(...s.log.map((l) =>
     el("li", {}, el("span", { class: "name" }, (l.ok ? "✓ " : "✗ ") + l.message, el("small", {}, new Date(l.at * 1000).toLocaleString())))));
+  document.dispatchEvent(new Event("nw:loaded"));
 }
 
 const FREQUENCY = { weekly: "every week", biweekly: "every 2 weeks", monthly: "every month" };
-const EVENT = { start: "Starting balance", scheduled: "Automatic payment", payment: "Extra payment", charge: "Charge added", set: "Balance corrected" };
+const FREQUENCY_LABEL = { weekly: "Every Week", biweekly: "Every 2 Weeks", monthly: "Every Month" };
+const EVENT = { start: "Starting Balance", scheduled: "Automatic Payment", payment: "Extra Payment", charge: "Charge Added", set: "Balance Corrected" };
 // Days are plain YYYY-MM-DD; noon keeps them from shifting in any time zone.
 const showDay = (day) => new Date(day + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 
@@ -218,7 +222,7 @@ function debtForm(today, debt, save) {
   const name = el("input", { required: "", maxlength: "60", placeholder: "e.g. IRS balance" });
   const balance = debt ? null : el("input", { required: "", inputmode: "decimal", placeholder: "e.g. 5400" });
   const payment = el("input", { inputmode: "decimal", placeholder: "Empty if none" });
-  const frequency = select(Object.entries(FREQUENCY));
+  const frequency = select(Object.entries(FREQUENCY_LABEL));
   const next = el("input", { type: "date", min: today });
   const rate = el("input", { inputmode: "decimal", placeholder: "Optional, e.g. 6.5" });
   frequency.value = debt?.frequency || "monthly";
@@ -238,15 +242,15 @@ function debtForm(today, debt, save) {
       await load();
     });
   } },
-    field("Name", name), balance && field("What you owe now", balance), field("Automatic payment", payment),
-    field("How often", frequency), field("Next payment", next),
-    field("Yearly interest %, for projections", rate),
-    el("button", { type: "submit" }, debt ? "Save" : "Add debt"));
+    field("Name", name), balance && field("What You Owe Now", balance), field("Automatic Payment", payment),
+    field("How Often", frequency), field("Next Payment", next),
+    field("Yearly Interest % (For Projections)", rate),
+    el("button", { type: "submit" }, debt ? "Save" : "Add Debt"));
 }
 
 /** The form for a change outside the payment schedule. */
 function changeForm(debt) {
-  const kind = select([["payment", "Extra payment"], ["charge", "Added charge, interest or penalty"], ["set", "Set the exact balance"]]);
+  const kind = select([["payment", "Extra Payment"], ["charge", "Added Charge, Interest or Penalty"], ["set", "Set the Exact Balance"]]);
   const amount = el("input", { required: "", inputmode: "decimal", placeholder: "e.g. 500" });
   const note = el("input", { maxlength: "120", placeholder: "Optional" });
   return el("form", { class: "row", onsubmit: (ev) => {
@@ -256,7 +260,7 @@ function changeForm(debt) {
       await load();
     });
   } },
-    field("What changed", kind), field("Amount", amount), field("Note", note), el("button", { type: "submit" }, "Save"));
+    field("What Changed", kind), field("Amount", amount), field("Note", note), el("button", { type: "submit" }, "Save"));
 }
 
 function debtSchedule(d) {
@@ -271,7 +275,7 @@ function renderDebts(s) {
     const change = el("div", { class: "wide", hidden: "" }, changeForm(d));
     const edit = el("div", { class: "wide", hidden: "" }, debtForm(s.today, d, (body) => call("PATCH", `/api/debts/${d.id}`, body)));
     const toggle = (show, hide) => () => { show.hidden = !show.hidden; hide.hidden = true; };
-    const history = el("details", { class: "wide small", "data-debt": d.id }, el("summary", {}, "History"),
+    const history = el("details", { class: "wide small", "data-debt": d.id }, el("summary", {}, "History", el("span", { class: "count" }, `(${d.events.length})`)),
       el("ul", { class: "list" }, ...d.events.map((e) => el("li", {},
         el("span", { class: "name" }, EVENT[e.kind] || e.kind, el("small", {}, showDay(e.day) + (e.note ? " · " + e.note : ""))),
         // Owing more is bad news, so the color is the opposite of the sign.
@@ -285,7 +289,7 @@ function renderDebts(s) {
       el("span", { class: "name" }, d.name, el("small", {}, debtSchedule(d))),
       graphButton(d, 1, fmt, -1), // owing more is bad news
       el("span", { class: "amt " + cls(-d.owed_cents) }, fmt(d.owed_cents)),
-      el("button", { type: "button", onclick: toggle(change, edit) }, "Record change"),
+      el("button", { type: "button", onclick: toggle(change, edit) }, "Record Change"),
       el("button", { type: "button", onclick: toggle(edit, change) }, "Edit"),
       el("button", { type: "button", onclick: () => guarded(async () => {
         if (!confirm(`Remove "${d.name}" and its history?`)) return;
@@ -340,8 +344,8 @@ const DISPLAY_KEY = "nw.displayKey";
 
 function deviceName() {
   const ua = navigator.userAgent;
-  if (/Android/.test(ua)) return /Mobile/.test(ua) ? "Android phone" : "Android tablet";
-  return "This browser";
+  if (/Android/.test(ua)) return /Mobile/.test(ua) ? "Android Phone" : "Android Tablet";
+  return "This Browser";
 }
 
 $("open-display").addEventListener("click", (ev) => {
@@ -371,7 +375,7 @@ $("pair-form").addEventListener("submit", async (ev) => {
 function copyRow(text, label) {
   const button = el("button", { type: "button", class: "secondary", onclick: async () => {
     try { await navigator.clipboard.writeText(text); button.textContent = "Copied"; }
-    catch { button.textContent = "Couldn't copy"; }
+    catch { button.textContent = "Couldn't Copy"; }
     setTimeout(() => { button.textContent = label; }, 2000);
   } }, label);
   return el("div", { class: "row" }, button);
@@ -386,10 +390,10 @@ $("key-form").addEventListener("submit", (ev) => {
     const appLine = `${location.origin}#k=${key}`;
     const box = $("new-key");
     box.replaceChildren(
-      el("p", {}, `Key for "${name}". It is shown only once. Anyone with it can see your totals, so don't share it.`),
-      el("p", {}, el("b", {}, "Wall display: "), "open this link on the screen"),
-      el("a", { href: displayLink, target: "_blank", rel: "noopener" }, displayLink), copyRow(displayLink, "Copy link"),
-      el("p", {}, el("b", {}, "Android app: "), "on the device with the app, ", el("a", { href: `networthwidget://pair?url=${encodeURIComponent(appLine)}` }, "tap to pair"), ", or paste this into the app"), el("div", {}, appLine), copyRow(appLine, "Copy"),
+      el("p", {}, `"${name}" · shown once, keep it private`),
+      el("p", {}, el("b", {}, "Wall Display")),
+      el("a", { href: displayLink, target: "_blank", rel: "noopener" }, displayLink), copyRow(displayLink, "Copy Link"),
+      el("p", {}, el("b", {}, "Android App"), " · ", el("a", { href: `networthwidget://pair?url=${encodeURIComponent(appLine)}` }, "tap to pair")), el("div", {}, appLine), copyRow(appLine, "Copy"),
     );
     box.hidden = false;
     await load();

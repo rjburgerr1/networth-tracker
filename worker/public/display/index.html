@@ -8,24 +8,64 @@
   <link rel="stylesheet" href="/display.css">
 </head>
 <body>
-  <div id="stage">
-    <p class="label">NET WORTH</p>
-    <p id="total" class="total">–</p>
-    <div class="changes">
-      <span><small>Today</small><b id="today">–</b></span>
-      <span><small>30 days</small><b id="month">–</b></span>
+<div id="frame">
+  <div id="scaler">
+    <div id="stage">
+      <p class="label" data-part="label">NET WORTH</p>
+      <p id="total" class="total">–</p>
+      <div class="changes">
+        <span data-part="today"><small>Today</small><b id="today">–</b></span>
+        <span data-part="month"><small>30 Days</small><b id="month">–</b></span>
+      </div>
+      <svg id="chart" data-part="chart" viewBox="0 0 1000 220" preserveAspectRatio="none" aria-hidden="true"></svg>
+      <p id="warning" class="warning" data-part="warning" hidden></p>
+      <p id="updated" class="updated" data-part="updated"></p>
     </div>
-    <svg id="chart" viewBox="0 0 1000 220" preserveAspectRatio="none" aria-hidden="true"></svg>
-    <p id="warning" class="warning" hidden></p>
-    <p id="updated" class="updated"></p>
+    <div id="pair" hidden>
+      <p class="label">PAIR THIS SCREEN</p>
+      <p id="code" class="code">–</p>
+      <p id="pair-help">On your computer or phone, sign in at <b id="admin-address"></b> and enter this code in the Devices tab.</p>
+      <p id="pair-status" class="small" role="status"></p>
+      <button type="button" id="new-code" hidden>Get a New Code</button>
+    </div>
   </div>
-  <div id="pair" hidden>
-    <p class="label">PAIR THIS SCREEN</p>
-    <p id="code" class="code">–</p>
-    <p id="pair-help">On your computer or phone, sign in at <b id="admin-address"></b> and enter this code under "Wall displays and phones".</p>
-    <p id="pair-status" class="small" role="status"></p>
-    <button type="button" id="new-code" hidden>Get a new code</button>
+
+  <div id="settings" role="dialog" aria-label="Screen Settings" hidden>
+    <h2>Screen Settings</h2>
+    <p class="hint">Saved on this screen only. Tap anywhere to open this again.</p>
+    <fieldset>
+      <legend>Size</legend>
+      <div class="row">
+        <button type="button" id="scale-down" aria-label="Smaller">−</button>
+        <input type="range" id="scale" min="50" max="150" step="5" aria-label="Size">
+        <button type="button" id="scale-up" aria-label="Larger">+</button>
+        <output id="scale-value"></output>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Rotation</legend>
+      <div class="row">
+        <button type="button" id="rotate" aria-label="Rotate 90 degrees clockwise"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg> Rotate</button>
+        <output id="rotation-value"></output>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Show</legend>
+      <div class="checks" id="parts">
+        <label><input type="checkbox" value="label"> "Net Worth" Title</label>
+        <label><input type="checkbox" value="today"> Today's Change</label>
+        <label><input type="checkbox" value="month"> 30-Day Change</label>
+        <label><input type="checkbox" value="chart"> Chart</label>
+        <label><input type="checkbox" value="warning"> Warnings</label>
+        <label><input type="checkbox" value="updated"> Last Synced Time</label>
+      </div>
+    </fieldset>
+    <div class="row actions">
+      <button type="button" id="settings-reset" class="quiet">Reset</button>
+      <button type="button" id="settings-done">Done</button>
+    </div>
   </div>
+</div>
 <script src="/display.js"></script>
 </body>
 </html>

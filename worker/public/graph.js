@@ -473,8 +473,8 @@ function showCompareOptions() {
   const free = compareItems.filter((c) => c.path !== item.path && !others.some((o) => o.path === c.path));
   const split = item.split && !others.some((o) => o.path === SPLIT);
   $("graph-compare").replaceChildren(
-    el("option", { value: "" }, !others.length ? "Compare with…" : room ? "Add another…" : "Comparing 4 lines"),
-    ...(split ? [el("option", { value: SPLIT, ...(room < 2 ? { disabled: "" } : {}) }, "What you own and owe")] : []),
+    el("option", { value: "" }, !others.length ? "Compare With…" : room ? "Add Another…" : "Comparing 4 Lines"),
+    ...(split ? [el("option", { value: SPLIT, ...(room < 2 ? { disabled: "" } : {}) }, "What You Own and Owe")] : []),
     ...free.map((c) => el("option", { value: c.path }, c.name)));
   $("graph-compare").disabled = !room;
   // Units of another currency can't share a dollar axis.
@@ -491,8 +491,8 @@ $("graph-compare").addEventListener("change", async () => {
   const { item } = graph, path = $("graph-compare").value;
   if (!item || !path) return;
   if (path === SPLIT) {
-    addOther("What you own", SPLIT, item.split.map(([day, own]) => [day, own]));
-    addOther("What you owe", SPLIT, item.split.map(([day, , owe]) => [day, owe]));
+    addOther("What You Own", SPLIT, item.split.map(([day, own]) => [day, own]));
+    addOther("What You Owe", SPLIT, item.split.map(([day, , owe]) => [day, owe]));
   } else {
     const other = compareItems.find((c) => c.path === path);
     $("graph-compare").disabled = true;

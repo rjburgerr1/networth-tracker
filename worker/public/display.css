@@ -1,6 +1,12 @@
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; background: #000; color: #f5f5f4; overflow: hidden; cursor: none;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+/* The frame is the screen as the viewer sees it: rotated, and with width and height swapped for 90° and 270°. */
+:root { --vw: 1vw; --vh: 1vh; }
+#frame { position: absolute; left: 50%; top: 50%; width: calc(100 * var(--vw)); height: calc(100 * var(--vh));
+  transform: translate(-50%, -50%) rotate(var(--rot, 0deg)); }
+html.sideways { --vw: 1vh; --vh: 1vw; }
+#scaler { position: absolute; inset: 0; transform: scale(var(--scale, 1)); transform-origin: center; }
 #stage, #pair { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
   justify-content: center; text-align: center; transition: transform 2s ease; }
 .label { margin: 0; letter-spacing: .3em; font-size: 2.2vmin; color: #a8a29e; }
@@ -9,19 +15,53 @@ html, body { margin: 0; height: 100%; background: #000; color: #f5f5f4; overflow
 .changes span { display: flex; flex-direction: column; }
 .changes small { font-size: 1.8vmin; letter-spacing: .2em; color: #a8a29e; text-transform: uppercase; }
 .up { color: #4ade80; } .down { color: #f87171; }
-#chart { width: 70vw; height: 18vh; margin-top: 4vmin; overflow: visible; }
+#chart { width: calc(70 * var(--vw)); height: calc(18 * var(--vh)); margin-top: 4vmin; overflow: visible; }
 #chart path.line { fill: none; stroke: #2dd4bf; stroke-width: 3; vector-effect: non-scaling-stroke; }
 #chart path.area { fill: rgba(45, 212, 191, .10); stroke: none; }
 #chart.rise path.line { stroke: #4ade80; } #chart.rise path.area { fill: rgba(74, 222, 128, .10); }
 #chart.fall path.line { stroke: #f87171; } #chart.fall path.area { fill: rgba(248, 113, 113, .10); }
-.warning { color: #fbbf24; font-size: 2vmin; max-width: 70vw; margin: 3vmin 0 0; }
+.warning { color: #fbbf24; font-size: 2vmin; max-width: calc(70 * var(--vw)); margin: 3vmin 0 0; }
 .updated { color: #57534e; font-size: 1.6vmin; margin-top: 2vmin; }
 #pair { font-size: 3vmin; color: #a8a29e; padding: 10vmin; }
-#pair p { margin: 0 0 3vmin; max-width: 80vw; }
+#pair p { margin: 0 0 3vmin; max-width: calc(80 * var(--vw)); }
 #pair b { color: #f5f5f4; }
 #pair .small { font-size: 2vmin; }
 #pair .code { font-size: 18vmin; font-weight: 700; line-height: 1; letter-spacing: .05em; color: #f5f5f4;
   font-variant-numeric: tabular-nums; }
 #pair button { padding: 2vmin 4vmin; border: 0; border-radius: 2vmin; background: #2dd4bf; color: #000;
-  font: inherit; font-weight: 600; cursor: pointer; }
+  font: inherit; font-weight: 600; cursor: pointer; transition: background-color .15s ease, transform .1s ease; }
+#pair button:hover { background: #5eead4; }
+#pair button:active { transform: scale(.97); }
+#pair button:focus-visible { outline: .5vmin solid #f5f5f4; outline-offset: .5vmin; }
 .dim { opacity: .55; }
+.off { display: none !important; }
+
+/* On-screen settings, opened by tapping the screen. */
+html.setting { cursor: auto; }
+#settings { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 10;
+  width: min(92%, 34rem); max-height: 92%; overflow: auto; box-sizing: border-box; padding: 1.5rem;
+  background: #1c1917; border: 1px solid #44403c; border-radius: 1rem; color: #f5f5f4; text-align: left;
+  font-size: 1.05rem; box-shadow: 0 1rem 3rem rgba(0, 0, 0, .6); }
+#settings h2 { margin: 0 0 .25rem; font-size: 1.35rem; }
+#settings .hint { margin: 0 0 1rem; color: #a8a29e; font-size: .9rem; }
+#settings fieldset { border: 0; padding: 0; margin: 0 0 1.1rem; }
+#settings legend { padding: 0; margin-bottom: .5rem; color: #a8a29e; font-size: .8rem; letter-spacing: .15em; text-transform: uppercase; }
+#settings .row { display: flex; align-items: center; gap: .6rem; }
+#settings input[type=range] { flex: 1; accent-color: #2dd4bf; height: 2rem; }
+#settings output { min-width: 3.5em; text-align: right; font-variant-numeric: tabular-nums; }
+#settings button { min-width: 3rem; min-height: 3rem; padding: 0 1rem; border: 1px solid #44403c; border-radius: .6rem;
+  background: #292524; color: #f5f5f4; font: inherit; cursor: pointer; transition: background-color .15s ease; }
+#settings button:hover { background: #44403c; }
+#settings button:focus-visible { outline: 2px solid #2dd4bf; outline-offset: 2px; }
+#settings #rotate { display: inline-flex; align-items: center; gap: .5rem; }
+#settings #rotate svg { width: 1.4rem; height: 1.4rem; fill: none; stroke: currentColor; stroke-width: 2.2;
+  stroke-linecap: round; stroke-linejoin: round; }
+#settings #rotation-value { text-align: left; color: #a8a29e; }
+#settings .checks { display: grid; grid-template-columns: 1fr 1fr; gap: .25rem .75rem; }
+#settings .checks label { display: flex; align-items: center; gap: .6rem; min-height: 2.75rem; cursor: pointer; }
+#settings .checks input { width: 1.4rem; height: 1.4rem; accent-color: #2dd4bf; }
+#settings .actions { justify-content: flex-end; margin-top: .5rem; }
+#settings #settings-done { background: #2dd4bf; border-color: #2dd4bf; color: #000; font-weight: 600; }
+#settings #settings-done:hover { background: #5eead4; }
+#settings .quiet { background: transparent; }
+@media (max-width: 30rem) { #settings .checks { grid-template-columns: 1fr; } }
