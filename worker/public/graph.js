@@ -2,7 +2,8 @@
 
 // The large graph, opened from the small ones and the total. Uses helpers from admin.js, which loads first.
 
-const graph = { item: null, points: [], selected: 0, place: null };
+// `all` is the item's whole history, and `points` the part in the chosen range.
+const graph = { item: null, all: [], points: [], selected: 0, place: null };
 const DAY_MS = 86400000;
 
 function svgEl(tag, attrs = {}, ...kids) {
@@ -12,31 +13,136 @@ function svgEl(tag, attrs = {}, ...kids) {
   return e;
 }
 
+// The chosen range is remembered on this device: a name from PRESETS, or "from..to" as days, where an
+// empty side means as far as the history goes.
+const RANGE_KEY = "nw.graphRange";
+const PRESETS = {
+  "1M": (today) => monthsBefore(today, 1),
+  "3M": (today) => monthsBefore(today, 3),
+  "6M": (today) => monthsBefore(today, 6),
+  YTD: (today) => today.slice(0, 4) + "-01-01",
+  "1Y": (today) => monthsBefore(today, 12),
+  All: () => "",
+};
+
+/** The same day of the month, or the last one if that month is shorter. */
+function monthsBefore(day, months) {
+  const [y, m, d] = day.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m - months, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 - months, Math.min(d, last))).toISOString().slice(0, 10);
+}
+
+/** The first and last day of a range, or null if the history doesn't go back that far. */
+function rangeDays(range) {
+  const first = graph.all[0].day, today = graph.all[graph.all.length - 1].day;
+  if (range.includes("..")) {
+    const [from, to] = range.split("..");
+    return [from || first, to || today];
+  }
+  const from = PRESETS[range]?.(today);
+  if (from === undefined || (from && from < first)) return null;
+  return [from || first, today];
+}
+
+const pointsIn = ([from, to]) => graph.all.filter((p) => p.day >= from && p.day <= to);
+
+/** Shows the remembered range, or everything if this item has no balances in it. */
+function showSavedRange() {
+  const saved = localStorage.getItem(RANGE_KEY) || "All";
+  const days = rangeDays(saved);
+  showRange(days && pointsIn(days).length ? saved : "All");
+}
+
+function showRange(range) {
+  const [from, to] = rangeDays(range);
+  graph.points = pointsIn([from, to]);
+  graph.selected = graph.points.length - 1;
+
+  $("graph-presets").replaceChildren(...Object.keys(PRESETS).map((name) => {
+    const b = el("button", { type: "button", "aria-pressed": String(name === range), onclick: () => chooseRange(name) }, name);
+    if (!rangeDays(name)) { b.disabled = true; b.title = "Not enough history yet"; }
+    return b;
+  }));
+  $("graph-from").value = from;
+  $("graph-to").value = to;
+
+  const n = graph.points.length;
+  $("graph-note").textContent = from > to ? "The From date is after the To date."
+    : !n ? "No balances were saved between these dates."
+    : n > 1 ? ""
+    : graph.all.length < 2 ? "Only today is saved so far. The line starts once there is a second day."
+    : "Only one balance was saved between these dates.";
+  $("graph-plot").hidden = $("graph-table").hidden = !n;
+  if (!n) $("graph-value").textContent = $("graph-day").textContent = "";
+  showStats();
+  showDays();
+  drawGraph();
+}
+
+function chooseRange(range) {
+  const focused = $("graph-presets").contains(document.activeElement);
+  localStorage.setItem(RANGE_KEY, range);
+  showRange(range);
+  if (focused) $("graph-presets").querySelector('[aria-pressed="true"]')?.focus(); // the buttons were replaced
+}
+
+function chooseDates() {
+  const first = graph.all[0].day, today = graph.all[graph.all.length - 1].day;
+  // The ends of the history are left open, so the range keeps up with new days and suits other items.
+  const from = $("graph-from").value, to = $("graph-to").value;
+  const range = (from > first ? from : "") + ".." + (to < today ? to : "");
+  chooseRange(range === ".." ? "All" : range);
+}
+$("graph-from").addEventListener("change", chooseDates);
+$("graph-to").addEventListener("change", chooseDates);
+
+/** The change, high, low and average over the range. */
+function showStats() {
+  const { points, item } = graph;
+  if (points.length < 2) { $("graph-stats").replaceChildren(); return; }
+  const start = points[0], change = points[points.length - 1].v - start.v;
+  const high = points.reduce((a, b) => (b.v > a.v ? b : a)), low = points.reduce((a, b) => (b.v < a.v ? b : a));
+  const average = Math.round(points.reduce((s, p) => s + p.v, 0) / points.length) || 0;
+  // A percentage of zero or of a negative amount would mislead.
+  const percent = start.v > 0
+    ? (change / start.v).toLocaleString(undefined, { style: "percent", maximumFractionDigits: 1, signDisplay: "exceptZero" }) : "";
+  const stat = (label, value, detail, color = "") => el("div", {}, el("dt", {}, label),
+    el("dd", { class: color }, value, detail ? el("small", {}, detail) : null));
+  $("graph-stats").replaceChildren(
+    stat("Change", (change > 0 ? "+" : "") + item.show(change), percent, change ? cls(item.good * change) : ""),
+    stat("High", item.show(high.v), showDay(high.day)),
+    stat("Low", item.show(low.v), showDay(low.day)),
+    stat("Average", item.show(average), "of saved days"));
+}
+
 /** `sign`, `show` and `good` mean the same as for sparkline() in admin.js. */
 async function openGraph({ name, path, sign = 1, show = fmt, good = 1 }) {
   const item = { sign, show, good };
-  Object.assign(graph, { item, points: [], selected: 0 });
+  Object.assign(graph, { item, all: [], points: [], selected: 0 });
   $("graph-name").textContent = name;
   $("graph-value").textContent = $("graph-day").textContent = "";
   $("graph-note").textContent = "Loading…";
   $("graph-plot").replaceChildren();
-  $("graph-plot").hidden = $("graph-table").hidden = true;
+  $("graph-stats").replaceChildren();
+  $("graph-range").hidden = $("graph-plot").hidden = $("graph-table").hidden = true;
   $("graph-table").open = false;
   $("graph").showModal();
   try {
     const { points } = await call("GET", path);
     if (graph.item !== item) return; // closed, or another graph was opened meanwhile
-    graph.points = points.map(([day, cents]) => ({ day, t: Date.parse(day), v: sign * cents || 0 }));
+    graph.all = points.map(([day, cents]) => ({ day, t: Date.parse(day), v: sign * cents || 0 }));
   } catch (e) {
     if (graph.item !== item) return;
     if ($("app").hidden) { $("graph").close(); $("password").focus(); } // signed out
     else $("graph-note").textContent = e.message;
     return;
   }
-  $("graph-note").textContent = graph.points.length < 2 ? "Only today is saved so far. The line starts once there is a second day." : "";
-  $("graph-plot").hidden = $("graph-table").hidden = false;
-  graph.selected = graph.points.length - 1;
-  drawGraph();
+  for (const id of ["graph-from", "graph-to"]) {
+    $(id).min = graph.all[0].day;
+    $(id).max = graph.all[graph.all.length - 1].day;
+  }
+  $("graph-range").hidden = graph.all.length < 2;
+  showSavedRange();
 }
 
 /** Round amounts covering min to max, about `count` of them. */
@@ -140,7 +246,7 @@ function selectAt(ev) {
 
 $("graph-plot").addEventListener("pointerdown", selectAt);
 $("graph-plot").addEventListener("pointermove", selectAt);
-// Moving a mouse away goes back to today; a finger lifting leaves its day showing.
+// Moving a mouse away goes back to the last day; a finger lifting leaves its day showing.
 $("graph-plot").addEventListener("pointerleave", (ev) => {
   if (ev.pointerType === "mouse" && graph.points.length) selectPoint(graph.points.length - 1);
 });
@@ -152,16 +258,17 @@ $("graph-plot").addEventListener("keydown", (ev) => {
   selectPoint(to);
 });
 
-$("graph-table").addEventListener("toggle", () => {
+function showDays() {
   $("graph-days").replaceChildren(...($("graph-table").open ? graph.points.toReversed() : []).map((p) =>
     el("li", {}, el("span", { class: "name" }, showDay(p.day)), el("span", { class: "amt" }, graph.item.show(p.v)))));
-});
+}
+$("graph-table").addEventListener("toggle", showDays);
 
 $("graph-close").addEventListener("click", () => $("graph").close());
 $("graph").addEventListener("close", () => {
   if ($("graph").open) return; // this event comes late, so another graph may be open by now
   graph.item = null;
-  graph.points = [];
+  graph.all = graph.points = [];
 });
 // A press that starts and ends outside closes it; dragging out of the graph doesn't.
 let pressedOutside = false;

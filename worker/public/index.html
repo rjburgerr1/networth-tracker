@@ -117,10 +117,18 @@
       <h2 id="graph-name"></h2>
       <button type="button" id="graph-close" class="secondary">Close</button>
     </div>
+    <div id="graph-range" hidden>
+      <div id="graph-presets" role="group" aria-label="Time range"></div>
+      <div id="graph-dates">
+        <label class="small">From <input type="date" id="graph-from"></label>
+        <label class="small">To <input type="date" id="graph-to"></label>
+      </div>
+    </div>
     <p id="graph-value" class="total"></p>
     <p id="graph-day" class="muted small"></p>
     <div id="graph-plot" role="slider" tabindex="0" aria-label="Day"></div>
     <p id="graph-note" class="muted small"></p>
+    <dl id="graph-stats"></dl>
     <details id="graph-table">
       <summary class="small">Daily balances</summary>
       <ul id="graph-days" class="list small"></ul>
