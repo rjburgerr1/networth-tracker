@@ -1,12 +1,12 @@
-// The spending challenge: daily spending from SimpleFIN transactions, and friends whose Workers are paired
-// with this one so each of you can see who spent less.
+// The spending challenge: spending by category from SimpleFIN transactions, side by side with friends whose
+// Workers are paired with this one.
 //
 // Pairing: you make an invite (your Worker's address and a one-time secret) and send it to your friend.
 // Their Worker sends the secret back to yours with a key yours can use to read theirs, and yours answers with
 // a key theirs can use to read yours. Each side stores the other's key encrypted, and only a hash of its own.
 //
-// Your friend's Worker only ever reads /api/peer/feed, which has a score for each day and, if you choose,
-// the dollars you spent. Never accounts, transactions, balances or your net worth.
+// Your friend's Worker only ever reads /api/peer/feed: for this and last week and month, each category's share
+// of your spending and, if you choose, the dollars. Never accounts, transactions, balances or your net worth.
 
 import { shiftDay } from "../public/projection.js";
 import {
@@ -15,10 +15,7 @@ import {
 } from "./index.js";
 
 const DAY = 86400;
-export const FEED_DAYS = 90;
-const BASELINE_DAYS = 30;           // "your usual" is your average day over this many days before
-const MIN_BASELINE_DAYS = 7;        // and needs at least this many
-export const SETTLE_DAYS = 3;       // today and the 2 days before can still change as banks post
+const LOOKBACK_DAYS = 70;           // enough for all of last month
 const TRANSFER_WINDOW_DAYS = 4;     // the two sides of a transfer can post this many days apart
 const FIRST_FETCH_DAYS = 60;
 const FETCH_DAYS = 14;
@@ -98,7 +95,7 @@ export function findTransfers(txns) {
 }
 
 async function markTransfers(env) {
-  const from = shiftDay(localDay(env), -(FIRST_FETCH_DAYS + BASELINE_DAYS));
+  const from = shiftDay(localDay(env), -LOOKBACK_DAYS);
   const { results } = await env.DB.prepare(
     "SELECT id, account_id, day, amount_cents, transfer FROM transactions WHERE day >= ?",
   ).bind(from).all();
@@ -133,48 +130,103 @@ export function counted(t, account) {
   return cardLike(account) ? { cents: -t.amount_cents, why: "refund" } : { cents: 0, why: "deposit" };
 }
 
+// ---------------------------------------------------------------------------
+// Categories
+
+export const CATEGORIES = ["Groceries", "Dining", "Gas & transport", "Shopping", "Bills & utilities", "Subscriptions", "Entertainment", "Travel", "Health", "Other"];
+
+// Built-in rules, checked in order, so "uber eats" is Dining before "uber" is transport. Each is a whole word
+// or phrase in the description. Your own merchant rules come first.
+const BUILT_IN = [
+  ["Dining", "uber eats|ubereats|doordash|grubhub|postmates|starbucks|dunkin|mcdonald's|mcdonalds|chick-fil-a|chipotle|taco bell|wendy's|wendys|burger|pizza|subway|panera|sonic|domino's|dominos|kfc|popeyes|panda express|five guys|restaurant|cafe|coffee|diner|bakery|sushi|grill|tst"],
+  ["Groceries", "kroger|aldi|whole foods|trader joe's|trader joe|safeway|publix|h-e-b|heb|costco|sams club|sam's club|meijer|wegmans|food lion|sprouts|hy-vee|giant eagle|instacart|grocery|groceries|supermarket"],
+  ["Subscriptions", "netflix|spotify|hulu|disney plus|youtube|apple\\.com/bill|prime video|amazon prime|patreon|openai|chatgpt|anthropic|adobe|microsoft|icloud|twitch"],
+  ["Gas & transport", "shell|exxon|exxonmobil|chevron|bp|marathon|speedway|circle k|quiktrip|qt|valero|sunoco|wawa|sheetz|casey's|caseys|racetrac|fuel|gas|uber|lyft|parking|toll|transit"],
+  ["Entertainment", "steam|steamgames|playstation|xbox|nintendo|cinema|theater|theatre|amc|ticketmaster|stubhub|bowling|golf"],
+  ["Bills & utilities", "electric|energy|water|utility|utilities|comcast|xfinity|spectrum|at&t|verizon|t-mobile|tmobile|insurance|geico|progressive|state farm|rent|mortgage"],
+  ["Travel", "airline|airlines|delta air|united air|southwest|american air|hotel|marriott|hilton|hyatt|airbnb|expedia|booking\\.com"],
+  ["Health", "pharmacy|cvs|walgreens|rite aid|dental|dentist|doctor|medical|clinic|hospital|gym|fitness"],
+  ["Shopping", "amazon|amzn|target|walmart|wal-mart|best buy|ebay|etsy|home depot|lowe's|lowes|ikea|tj maxx|marshalls|kohl's|kohls|macy's|nike"],
+].map(([category, words]) => [category, new RegExp(`(?:^|[^a-z0-9])(?:${words})(?=$|[^a-z0-9])`)]);
+
+// Card and bank noise that says nothing about the merchant.
+const NOISE = new Set(["pos", "debit", "purchase", "card", "checkcard", "check", "recurring", "payment", "sq", "tst", "sp", "py",
+  "ach", "online", "web", "visa", "mc", "the", "www", "com", "inc", "llc", "co", "pending", "dbt", "crd", "pmt"]);
+
+const merchantWords = (description) => String(description || "").toLowerCase()
+  .replace(/[^a-z&' ]+/g, " ").split(/\s+/).filter((w) => w.length > 1 && !NOISE.has(w));
+
+/** The merchant part of a description, like "blue bottle" from "SQ *BLUE BOTTLE COFFEE #123". */
+export const merchantKey = (description) => merchantWords(description).slice(0, 2).join(" ");
+
+/** The category for a description: your rule for its merchant if there is one, else a built-in rule, else Other. */
+export function categorize(description, rules) {
+  const words = " " + merchantWords(description).join(" ") + " ";
+  for (const r of rules) if (words.includes(" " + r.pattern + " ")) return { category: r.category, rule: r.pattern };
+  const text = String(description || "").toLowerCase();
+  for (const [category, re] of BUILT_IN) if (re.test(text)) return { category, rule: null };
+  return { category: "Other", rule: null };
+}
+
+async function loadRules(env) {
+  const { results } = await env.DB.prepare("SELECT pattern, category FROM category_rules").all();
+  return results.sort((a, b) => b.pattern.length - a.pattern.length);
+}
+
+// ---------------------------------------------------------------------------
+// Spending by category for this week, last week, this month and last month
+
+export const PERIODS = ["this_week", "last_week", "this_month", "last_month"];
+
+/** Weeks start on Monday. */
+export function periodRanges(today) {
+  const monday = shiftDay(today, -((new Date(today + "T00:00:00Z").getUTCDay() + 6) % 7));
+  const month = today.slice(0, 8) + "01";
+  return {
+    this_week: { from: monday, to: today },
+    last_week: { from: shiftDay(monday, -7), to: shiftDay(monday, -1) },
+    this_month: { from: month, to: today },
+    last_month: { from: shiftDay(month, -1).slice(0, 8) + "01", to: shiftDay(month, -1) },
+  };
+}
+
 /**
- * Each day from the first transaction (at most `days` back) to today: what you spent, and that as a percent
- * of your usual day, the average of the 30 days before it. The percent is null until 7 days are known.
+ * What you spent in each period, by category, biggest first, with each category's share of the total.
+ * A category can't go below zero, so a big refund doesn't take from the others.
  */
-export function dailySpending(txns, accountsById, today, days = FEED_DAYS) {
-  const totals = new Map();
+export function spendingByPeriod(txns, accountsById, rules, today) {
   let start = null;
+  const items = [];
   for (const t of txns) {
     const a = accountsById.get(t.account_id);
     if (!a || !countsForSpending(a)) continue;
     if (!start || t.day < start) start = t.day;
-    totals.set(t.day, (totals.get(t.day) || 0) + counted(t, a).cents);
+    const cents = counted(t, a).cents;
+    if (cents) items.push({ day: t.day, cents, category: categorize(t.description, rules).category });
   }
-  if (!start) return { start: null, days: [] };
-  const spentOn = (day) => (day < start ? null : Math.max(0, totals.get(day) || 0));
-  const first = shiftDay(today, 1 - days);
-  const out = [];
-  for (let day = start > first ? start : first; day <= today; day = shiftDay(day, 1)) {
-    let sum = 0, n = 0;
-    for (let k = 1; k <= BASELINE_DAYS; k++) {
-      const v = spentOn(shiftDay(day, -k));
-      if (v == null) break;
-      sum += v; n++;
-    }
-    const spent = spentOn(day);
-    const pct = n >= MIN_BASELINE_DAYS && sum > 0 ? Math.round((spent / (sum / n)) * 100) : null;
-    out.push({ day, spent, pct });
+  const periods = {};
+  for (const [key, { from, to }] of Object.entries(periodRanges(today))) {
+    const sums = new Map();
+    for (const i of items) if (i.day >= from && i.day <= to) sums.set(i.category, (sums.get(i.category) || 0) + i.cents);
+    const categories = [...sums].map(([name, cents]) => ({ name, cents: Math.max(0, cents) })).filter((c) => c.cents > 0)
+      .sort((a, b) => b.cents - a.cents);
+    const total = categories.reduce((s, c) => s + c.cents, 0);
+    for (const c of categories) c.pct = Math.round((c.cents / total) * 100);
+    periods[key] = { from, to, total, categories };
   }
-  return { start, days: out };
+  return { start, periods };
 }
 
 async function loadMine(env) {
   const today = localDay(env);
   const { results: accounts } = await env.DB.prepare("SELECT * FROM accounts").all();
   const byId = new Map(accounts.map((a) => [a.id, a]));
+  const rules = await loadRules(env);
   const { results: txns } = await env.DB.prepare(
     "SELECT * FROM transactions WHERE day >= ? AND day <= ? ORDER BY day DESC, id",
-  ).bind(shiftDay(today, -(FEED_DAYS + BASELINE_DAYS)), today).all();
-  return { today, accounts, byId, txns, ...dailySpending(txns, byId, today) };
+  ).bind(shiftDay(today, -LOOKBACK_DAYS), today).all();
+  return { today, accounts, byId, rules, txns, ...spendingByPeriod(txns, byId, rules, today) };
 }
-
-const settledThrough = (today) => shiftDay(today, -SETTLE_DAYS);
 
 // ---------------------------------------------------------------------------
 // Pairing and feeds
@@ -227,36 +279,51 @@ async function friendFromKey(request, env) {
   return row;
 }
 
-/** What a friend's Worker gets: a score per day, and the dollars only if you chose to share them. */
+/** What a friend's Worker gets: each period's categories as shares of your total, and dollars only if you chose to share them. */
 async function feedFor(env, friend) {
   const mine = await loadMine(env);
+  const periods = {};
+  for (const [key, p] of Object.entries(mine.periods)) {
+    periods[key] = friend.share_spent
+      ? p
+      : { from: p.from, to: p.to, categories: p.categories.map((c) => ({ name: c.name, pct: c.pct })) };
+  }
   return {
-    v: 1,
+    v: 2,
     name: (await myName(env)) || "Friend",
     share_spent: !!friend.share_spent,
-    settled_through: settledThrough(mine.today),
+    start: mine.start,
     updated_at: Number(await getSetting(env, "last_sync_ok")) || null,
-    days: mine.days.map((d) => (friend.share_spent ? { day: d.day, pct: d.pct, spent: d.spent } : { day: d.day, pct: d.pct })),
+    periods,
   };
 }
 
-const score = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v < 1e7 ? Math.round(v) : null);
+const amount = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v < 1e14 ? Math.round(v) : null);
 
 /** Keeps only what this version understands from a friend's feed. */
 export function cleanFeed(data) {
-  if (!data || data.v !== 1 || !Array.isArray(data.days)) {
-    throw new Error("Their Worker sent a feed this version can't read. Make sure you're both on the same version.");
+  if (!data || data.v !== 2 || typeof data.periods !== "object" || !data.periods) {
+    throw new Error("Their Worker sent a feed this version can't read. Make sure you're both on the latest version.");
   }
-  const days = data.days.slice(-(FEED_DAYS + 10)).filter((d) => d && isDay(d.day)).map((d) => {
-    const spent = score(d.spent);
-    return spent == null ? { day: d.day, pct: score(d.pct) } : { day: d.day, pct: score(d.pct), spent };
-  });
+  const dollars = data.share_spent === true;
+  const periods = {};
+  for (const key of PERIODS) {
+    const p = data.periods[key];
+    if (!p || !isDay(p.from) || !isDay(p.to) || !Array.isArray(p.categories)) continue;
+    const categories = p.categories.slice(0, CATEGORIES.length).filter((c) => c && CATEGORIES.includes(c.name)).map((c) => {
+      const out = { name: c.name, pct: amount(c.pct) ?? 0 };
+      if (dollars && amount(c.cents) != null) out.cents = amount(c.cents);
+      return out;
+    });
+    periods[key] = { from: p.from, to: p.to, categories };
+    if (dollars && amount(p.total) != null) periods[key].total = amount(p.total);
+  }
   return {
     name: cleanName(data.name) || "Friend",
-    share_spent: data.share_spent === true,
-    settled_through: isDay(data.settled_through) ? data.settled_through : null,
-    updated_at: score(data.updated_at),
-    days,
+    share_spent: dollars,
+    start: isDay(data.start) ? data.start : null,
+    updated_at: amount(data.updated_at),
+    periods,
   };
 }
 
@@ -350,15 +417,20 @@ async function challengeState(env) {
   return {
     name: await myName(env),
     today: mine.today,
-    settled_through: settledThrough(mine.today),
     start: mine.start,
-    days: mine.days,
+    periods: mine.periods,
+    categories: CATEGORIES,
+    rules: [...mine.rules].sort((a, b) => a.pattern.localeCompare(b.pattern)),
     accounts: accounts.map((a) => ({ id: a.id, name: a.name, org: a.org, counts: countsForSpending(a), automatic: a.spending == null })),
     transactions: mine.txns.filter((t) => t.day >= recentFrom).slice(0, 300).flatMap((t) => {
       const a = mine.byId.get(t.account_id);
       if (!a || !countsForSpending(a)) return [];
       const c = counted(t, a);
-      return [{ id: t.id, day: t.day, account: a.name, description: t.description, amount_cents: t.amount_cents, counted_cents: c.cents, why: c.why, choice: t.choice }];
+      const { category, rule } = categorize(t.description, mine.rules);
+      return [{
+        id: t.id, day: t.day, account: a.name, description: t.description, amount_cents: t.amount_cents,
+        counted_cents: c.cents, why: c.why, choice: t.choice, category, rule, merchant: merchantKey(t.description),
+      }];
     }),
     friends: friends.map((f) => ({
       id: f.id, name: f.name, url: f.url, share_spent: !!f.share_spent, fetched_at: f.fetched_at, error: f.error,
@@ -392,6 +464,23 @@ export async function challengeApi(request, env, path, method) {
     const { choice } = await readJson(request);
     if (![null, "count", "skip"].includes(choice)) throw new HttpError(400, "Choose count, skip or automatic.");
     await env.DB.prepare("UPDATE transactions SET choice = ? WHERE id = ?").bind(choice, decodeURIComponent(m[1])).run();
+    return json({ ok: true });
+  }
+
+  if (path === "/api/challenge/rules" && method === "PUT") {
+    // Puts every transaction from the same merchant in this category, now and later.
+    const { transaction, category } = await readJson(request);
+    if (!CATEGORIES.includes(category)) throw new HttpError(400, "Choose a category.");
+    const t = await env.DB.prepare("SELECT description FROM transactions WHERE id = ?").bind(String(transaction || "")).first();
+    if (!t) throw new HttpError(404, "That transaction no longer exists.");
+    const pattern = merchantKey(t.description);
+    if (!pattern) throw new HttpError(400, "Couldn't tell the merchant from this description.");
+    await env.DB.prepare("INSERT INTO category_rules (pattern, category) VALUES (?, ?) ON CONFLICT(pattern) DO UPDATE SET category = excluded.category")
+      .bind(pattern, category).run();
+    return json({ pattern, category });
+  }
+  if ((m = path.match(/^\/api\/challenge\/rules\/([^/]+)$/)) && method === "DELETE") {
+    await env.DB.prepare("DELETE FROM category_rules WHERE pattern = ?").bind(decodeURIComponent(m[1])).run();
     return json({ ok: true });
   }
 

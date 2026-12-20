@@ -180,37 +180,47 @@ details > summary .count { color: var(--muted); font-weight: 400; }
           padding: 10px; border-radius: 8px; margin: 8px 0; }
 .secret p { margin: 4px 0 8px; font-family: system-ui, sans-serif; }
 a { color: var(--accent); }
-/* The Challenge tab: your name, one block per friend, pairing, then your own spending. */
+/* The Challenge tab: your name, the period, one comparison per friend, your spending, then pairing. */
 #challenge h3 { font-size: 16px; margin: 0 0 4px; }
 #challenge .section, .friend { padding: 14px 0; border-top: 1px solid var(--line); }
 #challenge > :first-child { border-top: 0; padding-top: 4px; }
 .me { margin: 0; } .me b { color: var(--accent); }
 button.link { padding: 0 4px; background: none; border: 0; color: var(--accent); font-size: 14px; text-decoration: underline; }
+.period-picker { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 4px 0 12px; padding: 4px;
+                 background: var(--bg); border-radius: 12px; }
+.period-picker button { display: flex; flex-direction: column; align-items: center; padding: 8px 4px; background: transparent;
+                        color: var(--muted); font-size: 14px; }
+.period-picker button small { font-weight: 400; font-size: 12px; }
+.period-picker button[aria-pressed="true"] { background: var(--card); color: var(--accent); }
 .friend-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px 12px; margin-bottom: 8px; }
 .friend-head h3 { margin: 0; } .friend-head .them { color: var(--s2); }
 .friend-head small { display: block; }
 .friend-head button { padding: 6px 10px; font-size: 13px; }
-.scores { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0; }
-.score { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: var(--bg); border-radius: 10px; }
-.score > b { font-size: 20px; font-variant-numeric: tabular-nums; }
-.tally { display: flex; gap: 14px; }
-.tally span { display: flex; flex-direction: column; } .tally b { font-size: 22px; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.tally small { color: var(--muted); font-size: 12px; max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.how { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0; }
-.how select { width: auto; padding: 6px 8px; }
-.challenge-chart { display: block; width: 100%; height: auto; margin: 8px 0 0; }
-.challenge-chart text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.challenge-chart .grid { stroke: var(--line); }
-.challenge-chart .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.challenge-chart .s1 { stroke: var(--s1); } .challenge-chart .s2 { stroke: var(--s2); stroke-dasharray: 6 4; }
-.legend { display: flex; gap: 16px; margin: 4px 0; }
-.legend span::before { content: ""; display: inline-block; width: 20px; margin-right: 6px; vertical-align: middle; border-top: 3px solid var(--s); }
-.legend .s2::before { border-top-style: dashed; }
-.list .versus { font-variant-numeric: tabular-nums; color: var(--muted); }
-.check { display: flex; align-items: center; gap: 8px; }
+.totals { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 12px; }
+.totals div { display: flex; flex-direction: column; padding: 8px 12px; background: var(--bg); border-radius: 10px;
+              border-left: 4px solid var(--s); }
+.totals small { color: var(--muted); } .totals b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.compare { list-style: none; margin: 0; padding: 0; }
+.compare li { display: grid; grid-template-columns: 130px 1fr; align-items: center; gap: 4px 12px; padding: 6px 0;
+              border-top: 1px solid var(--line); font-size: 14px; }
+.compare li:first-child { border-top: 0; }
+.bars { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.bar { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.bar .fill { flex: none; height: 10px; min-width: 2px; max-width: calc(100% - 90px); border-radius: 5px; background: var(--s); }
+.bar.s2 .fill { opacity: .85; }
+.bar .val { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; white-space: nowrap; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.legend { display: flex; gap: 16px; margin: 6px 0 0; }
+.legend span::before { content: ""; display: inline-block; width: 14px; height: 10px; margin-right: 6px; vertical-align: middle;
+                       border-radius: 5px; background: var(--s); }
+.check { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
 .check input { width: auto; }
 .check small { display: block; color: var(--muted); }
+#challenge .list select { width: auto; max-width: 150px; padding: 4px 6px; font-size: 13px; }
 #challenge details { margin: 6px 0 0; }
 #challenge details > summary { cursor: pointer; padding: 4px 0; }
 #challenge .secret div { margin: 6px 0; }
-@media (max-width: 520px) { .scores { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 520px) {
+  .compare li { grid-template-columns: 1fr; }
+  .period-picker { grid-template-columns: repeat(2, 1fr); }
+}

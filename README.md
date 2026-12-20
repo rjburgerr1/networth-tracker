@@ -16,7 +16,7 @@ Your net worth on a wall monitor and an Android home screen widget. Balances com
 - Projections, debt payoff dates, goals and what-ifs
 - Scheduled debts (e.g. IRS payment plans) with manual corrections and undo
 - Warnings for stale syncs or connections that need re-auth
-- Spending challenge against a friend's Worker
+- Spending by category, side by side with a friend's Worker
 - Non-USD accounts are listed but excluded from the total
 
 ## Setup
@@ -81,7 +81,7 @@ uv run --script scripts/irs_balance.py    # saves "IRS balance" (updates the deb
 
 ## Spending challenge
 
-Pair with a friend's Worker in the **Challenge** tab (invites work once, for 24 hours). Each day is scored as spending relative to your 30-day average; lower wins. Transfers between your own accounts are excluded. Your friend only sees daily percentages, and dollar amounts if you opt in.
+Pair with a friend's Worker in the **Challenge** tab (invites work once, for 24 hours) and compare spending by category, side by side, for this or last week or month. Categories come from built-in merchant rules; changing a transaction's category applies to everything from that merchant. Transfers between your own accounts are excluded. Your friend sees each category's share of your spending, and dollar amounts only if you opt in.
 
 ## Security
 
