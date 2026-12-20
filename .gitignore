@@ -5,3 +5,9 @@ local.properties
 *.keystore
 .idea/
 *.iml
+# Private: logins, browser profiles and local data
+.env
+data/
+.venv/
+__pycache__/
+.claude/

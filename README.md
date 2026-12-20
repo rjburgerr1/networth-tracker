@@ -62,6 +62,15 @@ npx wrangler d1 create networth         # prints a database_id
 
 To update later: `git pull` and `npm run deploy` again (new database changes are applied automatically).
 
+## Student loans (Nelnet)
+
+SimpleFIN doesn't cover Nelnet's federal loan site, so `scripts/nelnet_login.py` reads your balance there and saves it as a manual entry named **Nelnet student loans**. It runs on your computer, not in the Worker, and needs Chrome and [uv](https://docs.astral.sh/uv/).
+
+1. Copy `.env.example` to `.env` and fill in your Nelnet login, your Worker's address and your admin password. Git ignores `.env`, but it's plain text, so keep it on a computer only you use.
+2. Run `uv run --script scripts/nelnet_login.py` whenever you want a fresh balance. If Nelnet asks for a security code, enter it in the window.
+
+It **accepts Nelnet's [federal notice and terms](https://nelnet.studentaid.gov/account/agreements) for you**, so read them first. Nothing is saved if the loan groups don't add up to Nelnet's total, or if the total moved by more than 20% and $1,000 (`--force` accepts that). Keep the entry's name, or the next run adds a second one.
+
 ## Weather colors
 
 In the admin page under **Weather colors**, enter your city (`Minneapolis, MN`) or ZIP. The big number on the wall display, phone app and widget is then shaded by the local weather: icy blue when it's cold, through pale gold to orange and red as it gets hotter, blending into a second color for sun, clear night, clouds, fog, rain, snow or storms. Weather comes from [Open-Meteo](https://open-meteo.com) (free, no API key) and is checked at most every 15 minutes. Turn it off to go back to plain white.
