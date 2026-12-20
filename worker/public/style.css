@@ -37,7 +37,15 @@ h2 { font-size: 17px; margin: 0 0 8px; }
 .list .name { flex: 1; min-width: 140px; }
 .list .name small { display: block; color: var(--muted); }
 .list .amt { font-variant-numeric: tabular-nums; font-weight: 600; }
-.list li.off .amt, .list li.off .name { opacity: .45; }
+.spark { flex: none; overflow: visible; }
+.spark polyline { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.spark circle { fill: var(--muted); }
+.spark.pos polyline { stroke: var(--pos); } .spark.pos circle { fill: var(--pos); }
+.spark.neg polyline { stroke: var(--neg); } .spark.neg circle { fill: var(--neg); }
+/* Keeps the graphs in a column, and beside the amount on a phone. */
+@media (min-width: 521px) { .spark + .amt { min-width: 104px; text-align: right; } #accounts button { min-width: 72px; } }
+@media (max-width: 520px) { .list .name:has(+ .spark) { min-width: 100px; } }
+.list li.off .amt, .list li.off .name, .list li.off .spark { opacity: .45; }
 .pos { color: var(--pos); } .neg { color: var(--neg); }
 .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
 .row input { flex: 1; min-width: 120px; }

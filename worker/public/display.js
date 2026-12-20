@@ -42,6 +42,8 @@ function drawChart(history) {
   const line = document.createElementNS(ns, "path");
   line.setAttribute("class", "line");
   line.setAttribute("d", d);
+  const moved = vals[vals.length - 1] - vals[0];
+  svg.setAttribute("class", moved > 0 ? "rise" : moved < 0 ? "fall" : "");
   svg.replaceChildren(area, line);
 }
 

@@ -14,6 +14,7 @@ const LOCKOUT_WINDOW_SECONDS = 15 * 60;
 const LOCKOUT_MAX_FAILURES = 5;
 const PAIRING_SECONDS = 10 * 60;
 const MAX_PENDING_PAIRINGS = 20;
+const TREND_DAYS = 90;
 const BASE_CURRENCY = "USD";
 
 export default {
@@ -98,7 +99,11 @@ async function api(request, env, url, ctx) {
     return json({ ok: true });
   }
   if ((m = path.match(/^\/api\/accounts\/([^/]+)$/)) && method === "DELETE") {
-    await env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(decodeURIComponent(m[1])).run();
+    const id = decodeURIComponent(m[1]);
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM balance_history WHERE item_id = ?").bind(id),
+      env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(id),
+    ]);
     await snapshot(env);
     return json({ ok: true });
   }
@@ -119,7 +124,10 @@ async function api(request, env, url, ctx) {
     return json({ ok: true });
   }
   if ((m = path.match(/^\/api\/manual\/([^/]+)$/)) && method === "DELETE") {
-    await env.DB.prepare("DELETE FROM manual_entries WHERE id = ?").bind(m[1]).run();
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM balance_history WHERE item_id = ?").bind(m[1]),
+      env.DB.prepare("DELETE FROM manual_entries WHERE id = ?").bind(m[1]),
+    ]);
     await snapshot(env);
     return json({ ok: true });
   }
@@ -568,10 +576,30 @@ function shiftDay(day, delta) {
 
 async function snapshot(env) {
   const { total } = await currentTotal(env);
-  await env.DB.prepare(
-    `INSERT INTO snapshots (day, total_cents, updated_at) VALUES (?, ?, ?)
-     ON CONFLICT(day) DO UPDATE SET total_cents = excluded.total_cents, updated_at = excluded.updated_at`,
-  ).bind(localDay(env), total, now()).run();
+  const day = localDay(env);
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO snapshots (day, total_cents, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(day) DO UPDATE SET total_cents = excluded.total_cents, updated_at = excluded.updated_at`,
+    ).bind(day, total, now()),
+    // SQLite needs the WHERE, or it reads ON CONFLICT as part of a join.
+    env.DB.prepare(
+      `INSERT INTO balance_history (item_id, day, balance_cents)
+       SELECT id, ?1, balance_cents FROM accounts UNION ALL SELECT id, ?1, amount_cents FROM manual_entries WHERE true
+       ON CONFLICT(item_id, day) DO UPDATE SET balance_cents = excluded.balance_cents`,
+    ).bind(day),
+  ]);
+}
+
+/** What was owed at the end of each day, from `from` (or the debt's first day) to today. */
+export function debtTrend(events, from, today) {
+  if (!events.length) return [];
+  const first = events.reduce((min, e) => (e.day < min ? e.day : min), today);
+  const trend = [];
+  for (let day = first > from ? first : from; day <= today; day = shiftDay(day, 1)) {
+    trend.push([day, events.reduce((s, e) => (e.day <= day ? s + e.change_cents : s), 0)]);
+  }
+  return trend;
 }
 
 async function summary(env) {
@@ -622,6 +650,14 @@ async function adminState(env) {
   const { results: keys } = await env.DB.prepare("SELECT id, name, created_at, last_used_at FROM read_keys ORDER BY created_at").all();
   const { results: log } = await env.DB.prepare("SELECT at, ok, message FROM sync_log ORDER BY at DESC LIMIT 10").all();
   const settings = await allSettings(env);
+  const today = localDay(env);
+  const trendStart = shiftDay(today, 1 - TREND_DAYS);
+  const { results: past } = await env.DB.prepare(
+    "SELECT item_id, day, balance_cents FROM balance_history WHERE day >= ? AND day < ? ORDER BY day",
+  ).bind(trendStart, today).all();
+  const pastById = Map.groupBy(past, (p) => p.item_id);
+  // Ends on the current balance, so the graph always agrees with the amount beside it.
+  const trend = (id, cents) => [...(pastById.get(id) || []).map((p) => [p.day, p.balance_cents]), [today, cents]];
   return {
     summary: await summary(env),
     connected: !!settings.access_url || !!env.SIMPLEFIN_ACCESS_URL,
@@ -629,19 +665,20 @@ async function adminState(env) {
     accounts: accounts.map((a) => ({
       id: a.id, name: a.name, org: a.org, currency: a.currency, balance_cents: a.balance_cents,
       balance_date: a.balance_date, excluded: !!a.excluded, flipped: !!a.flipped, foreign: isForeign(a),
+      trend: trend(a.id, a.balance_cents),
     })),
-    manual: manual.map((m) => ({ id: m.id, name: m.name, amount_cents: m.amount_cents })),
+    manual: manual.map((m) => ({ id: m.id, name: m.name, amount_cents: m.amount_cents, trend: trend(m.id, m.amount_cents) })),
     debts: debts.map((d) => {
       const mine = events.filter((e) => e.debt_id === d.id);
       return {
         id: d.id, name: d.name, owed_cents: d.owed_cents, payment_cents: d.payment_cents,
-        frequency: d.frequency, next_day: d.next_day,
+        frequency: d.frequency, next_day: d.next_day, trend: debtTrend(mine, trendStart, today),
         events: mine.slice(0, 24).map((e) => ({
           id: e.id, day: e.day, kind: e.kind, change_cents: e.change_cents, note: e.note, can_undo: canUndo(e, mine),
         })),
       };
     }),
-    today: localDay(env),
+    today,
     keys,
     log,
   };

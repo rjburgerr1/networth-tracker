@@ -28,6 +28,36 @@ function el(tag, attrs = {}, ...kids) {
   return e;
 }
 
+const SPARK = { width: 72, height: 24, pad: 3 };
+
+/**
+ * A small line of the last 90 days. `sign` is -1 where the amount is shown with its sign flipped.
+ * Green means the change helped your net worth and red means it hurt; `good` is -1 where a rising line is bad news.
+ */
+function sparkline(trend, sign = 1, show = fmt, good = 1) {
+  const { width, height, pad } = SPARK;
+  const svg = (tag, attrs, ...kids) => {
+    const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    e.append(...kids);
+    return e;
+  };
+  const points = trend.map(([day, cents]) => [Date.parse(day), sign * cents]);
+  const [start, from] = points[0], [end, to] = points[points.length - 1];
+  const values = points.map((p) => p[1]);
+  const min = Math.min(...values), max = Math.max(...values);
+  // Placed by date, so missed days leave the right gap. A balance that never moved sits in the middle.
+  const x = (t) => (end > start ? pad + ((t - start) / (end - start)) * (width - 2 * pad) : width - pad);
+  const y = (v) => (max > min ? height - pad - ((v - min) / (max - min)) * (height - 2 * pad) : height / 2);
+  const label = points.length < 2
+    ? "The trend starts once there is a second day of balances"
+    : `Since ${showDay(trend[0][0])}: ${show(from)} to ${show(to)} (${to > from ? "+" : ""}${show(to - from)})`;
+  return svg("svg", { class: to === from ? "spark" : "spark " + cls(good * (to - from)), viewBox: `0 0 ${width} ${height}`, width, height, role: "img", "aria-label": label },
+    svg("title", {}, label),
+    svg("polyline", { points: points.map(([t, v]) => x(t).toFixed(1) + "," + y(v).toFixed(1)).join(" ") }),
+    svg("circle", { cx: x(end), cy: y(to), r: 2.5 }));
+}
+
 function status(msg) { $("status").hidden = !msg; $("status").textContent = msg || ""; }
 
 async function guarded(fn) {
@@ -92,15 +122,18 @@ async function load() {
   for (const a of s.accounts) {
     const v = a.flipped ? -a.balance_cents : a.balance_cents;
     const notes = [a.org, a.foreign ? a.currency + " (left out)" : "", a.balance_date ? "as of " + new Date(a.balance_date * 1000).toLocaleDateString() : ""].filter(Boolean).join(" · ");
+    const units = (cents) => (cents / 100).toLocaleString();
     acc.append(el("li", { class: a.excluded || a.foreign ? "off" : "" },
       el("span", { class: "name" }, a.name, el("small", {}, notes)),
-      el("span", { class: "amt " + cls(v) }, a.foreign ? `${(a.balance_cents / 100).toLocaleString()}` : fmt(v)),
+      sparkline(a.trend, a.flipped && !a.foreign ? -1 : 1, a.foreign ? units : fmt),
+      el("span", { class: "amt " + cls(v) }, a.foreign ? units(a.balance_cents) : fmt(v)),
       el("button", { type: "button", onclick: () => guarded(async () => { await call("PATCH", `/api/accounts/${encodeURIComponent(a.id)}`, { excluded: !a.excluded }); load(); }) }, a.excluded ? "Include" : "Exclude"),
     ));
   }
   for (const d of s.debts) {
     acc.append(el("li", {},
       el("span", { class: "name" }, d.name, el("small", {}, "Debt · " + debtSchedule(d))),
+      sparkline(d.trend, -1),
       el("span", { class: "amt " + cls(-d.owed_cents) }, fmt(d.owed_cents ? -d.owed_cents : 0)),
       el("button", { type: "button", onclick: () => { openTab($("tab-debts")); $("tab-debts").focus(); } }, "Manage"),
     ));
@@ -111,6 +144,7 @@ async function load() {
   for (const m of s.manual) {
     man.append(el("li", {},
       el("span", { class: "name" }, m.name),
+      sparkline(m.trend),
       el("span", { class: "amt " + cls(m.amount_cents) }, fmt(m.amount_cents)),
       el("button", { type: "button", onclick: () => guarded(async () => {
         const amount = prompt(`New amount for "${m.name}"`, (m.amount_cents / 100).toFixed(2));
@@ -222,6 +256,7 @@ function renderDebts(s) {
     history.open = open.has(d.id);
     return el("li", {},
       el("span", { class: "name" }, d.name, el("small", {}, debtSchedule(d))),
+      sparkline(d.trend, 1, fmt, -1), // owing more is bad news
       el("span", { class: "amt " + cls(-d.owed_cents) }, fmt(d.owed_cents)),
       el("button", { type: "button", onclick: toggle(change, edit) }, "Record change"),
       el("button", { type: "button", onclick: toggle(edit, change) }, "Edit"),

@@ -16,6 +16,7 @@ It runs on your own free **Cloudflare Worker**. Nothing is shared with anyone el
 ## What you see
 
 - **Total**, **change since yesterday**, **change over 30 days**, and a 90-day chart (wall display).
+- A **small trend graph** beside each account, manual entry and debt on the admin page, covering up to 90 days. Green means the change helped your net worth, red means it hurt, and gray means no change. The wall display's chart uses green and red the same way. Accounts and manual entries build theirs from daily balances, starting the day you install the version that has it.
 - **Warnings** when a bank connection needs you to sign in again, when SimpleFIN hasn't synced in 12 hours, or when the bank hasn't updated an account in 3+ days.
 - Accounts that aren't in US dollars (for example crypto that SimpleFIN reports in coins) are **listed but left out of the total**, so they never get added as if they were dollars.
 
