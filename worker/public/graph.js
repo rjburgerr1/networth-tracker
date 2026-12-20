@@ -1,10 +1,12 @@
 // The large graph, opened from the small ones and the total. Uses helpers from admin.js, which loads first.
-import { addMonths, projectDebt, projectTrend, TREND_MIN_POINTS } from "/projection.js";
+import {
+  addMonths, dayReached, daysBetween, monthlyNeeded, projectDebt, projectTrend, shiftDay, TREND_MIN_POINTS,
+} from "/projection.js";
 
 // `all` is the item's whole history, `points` the part in the chosen range, and `ahead` the projection after
-// it. `shown` is both together, and `selected` is a place in it.
-const graph = { item: null, all: [], points: [], ahead: [], shown: [], selected: 0, place: null };
-const CLEARED = { all: [], points: [], ahead: [], shown: [], selected: 0 };
+// it. `shown` is both together, and `selected` is a place in it. `changed` is the projection with a what-if.
+const graph = { item: null, all: [], points: [], ahead: [], changed: [], shown: [], selected: 0, place: null };
+const CLEARED = { all: [], points: [], ahead: [], changed: [], shown: [], selected: 0 };
 const DAY_MS = 86400000;
 
 function svgEl(tag, attrs = {}, ...kids) {
@@ -74,53 +76,180 @@ function showRange(range) {
 
 // How many months to project is remembered too.
 const AHEAD_KEY = "nw.graphAhead";
-$("graph-ahead").value = localStorage.getItem(AHEAD_KEY) || "0";
-if (!$("graph-ahead").value) $("graph-ahead").value = "0";
+function savedAhead() {
+  const saved = localStorage.getItem(AHEAD_KEY);
+  return [...$("graph-ahead").options].some((o) => o.value === saved) ? saved : "0";
+}
 $("graph-ahead").addEventListener("change", () => {
   localStorage.setItem(AHEAD_KEY, $("graph-ahead").value);
   showAhead();
 });
 
-/** Works out the projection, says what it means and draws the graph. */
+const NO_CHANGE = { monthly: 0, once: 0 };
+const signedShow = (cents) => (cents > 0 ? "+" : "") + graph.item.show(Math.round(cents) || 0);
+
+/** Works out the projections, says what they mean and draws the graph. */
 function showAhead() {
+  const { all, points } = graph;
+  const today = all[all.length - 1];
+  const change = readChange();
+  if (change.any && $("graph-ahead").value === "0") $("graph-ahead").value = "12"; // so there is something to see
   const months = Number($("graph-ahead").value);
-  const { points, note } = months && graph.points.length ? project(months) : { points: [], note: "" };
-  graph.ahead = points.map((p) => ({ ...p, t: Date.parse(p.day), ahead: true }));
-  graph.shown = [...graph.points, ...graph.ahead];
-  graph.selected = graph.points.length - 1;
-  $("graph-ahead-note").textContent = note;
+  const endsToday = points[points.length - 1] === today;
+
+  const now = project(months || 12);
+  const changed = change.any && now.points.length ? project(months || 12, change) : null;
+  const placed = (list) => (months && endsToday ? list.map((p) => ({ ...p, t: Date.parse(p.day), ahead: true })) : []);
+  graph.ahead = placed(now.points);
+  graph.changed = changed ? placed(changed.points) : [];
+  graph.shown = [...points, ...graph.ahead];
+  graph.selected = points.length - 1;
+
+  $("graph-legend").hidden = !graph.changed.length;
+  $("graph-ahead-note").textContent = !months || !points.length ? ""
+    : endsToday ? now.note : "Projections start today, so they need a range that ends today.";
+  $("graph-goal-note").textContent = goalNote(now.monthly);
+  $("try-note").textContent = change.error || (changed ? changeNote(now, changed, change) : change.any ? now.note : "");
   drawGraph();
 }
 
-function project(months) {
-  const { all, points, item } = graph;
+/** The balances over the next `months`, and what they mean in words. */
+function project(months, change = NO_CHANGE) {
+  const { all, item } = graph;
   const today = all[all.length - 1];
-  if (points[points.length - 1] !== today) return { points: [], note: "Projections start today, so they need a range that ends today." };
 
   if (item.debt) {
     const owed = item.sign * today.v;
     if (owed <= 0) return { points: [], note: "This is paid off, so there is nothing to project." };
-    const { points, payoff, interest, grows } = projectDebt(owed, item.debt, today.day, months);
+    const plan = projectDebt(owed, item.debt, today.day, months, change);
+    const { payoff, interest, grows } = plan;
     const { payment_cents: payment, rate } = item.debt;
     const note = !payment ? (grows ? "No automatic payment is set, so interest keeps adding up." : "No automatic payment is set, so this stays flat.")
       : payoff ? `Paid off around ${showDay(payoff)} with the current payments${interest ? `, after about ${fmt(interest)} in interest` : ""}.`
       : grows ? "The current payments don't cover the interest, so this won't be paid off."
       : "At the current payments this takes more than 100 years to pay off.";
     return {
-      points: points.map((p) => ({ day: p.day, v: item.sign * p.v || 0 })),
+      ...plan,
+      points: plan.points.map((p) => ({ day: p.day, v: item.sign * p.v || 0 })),
       note: note + (rate == null ? " No interest is included. If this debt charges any, add the rate under Edit in the Debts tab." : ""),
     };
   }
 
-  const trend = projectTrend(all, months);
+  const trend = projectTrend(all, months, change.monthly);
   if (!trend.points.length) {
     return { points: [], note: `Projections need ${TREND_MIN_POINTS} days of balances saved in the last 3 months. There ${trend.saved === 1 ? "is" : "are"} ${trend.saved} so far.` };
   }
   return {
-    points: trend.points,
-    note: `An estimate that continues the trend of the last ${trend.days} days (${trend.monthly > 0 ? "+" : ""}${item.show(trend.monthly)} a month). `
+    ...trend,
+    note: `An estimate that continues the trend of the last ${trend.days} days (${signedShow(trend.monthly)} a month). `
       + "The shaded area is the likely range, based on how much the balance has been moving.",
   };
+}
+
+/** Where the goal stands. `monthly` is the current trend, or undefined without enough history. */
+function goalNote(monthly) {
+  const { all, item } = graph;
+  if (!item.goal) return "";
+  const { target_cents: target, day } = item.goal;
+  const today = all[all.length - 1], remaining = target - today.v;
+  const goal = `Goal: ${item.show(target)}${day ? ` by ${showDay(day)}` : ""}. `;
+  if (remaining <= 0) return goal + "You're there.";
+
+  const trending = monthly !== undefined, reached = trending && dayReached(remaining, monthly, today.day);
+  const when = reached ? `At the current trend you'd reach it around ${showDay(reached)}. `
+    : trending ? "The current trend doesn't get there. " : "";
+  if (!day) return goal + (when || `${item.show(remaining)} to go. Saying when needs ${TREND_MIN_POINTS} days of saved balances.`);
+  if (day <= today.day) return goal + when + "That date has passed.";
+  const needed = monthlyNeeded(remaining, today.day, day);
+  if (!trending) return goal + `Getting there on time takes about ${signedShow(needed)} a month.`;
+  return goal + when + (reached && reached <= day ? "That's on time." : `Getting there on time takes about ${item.show(Math.round(needed - monthly))} more a month.`);
+}
+
+/** What the change being tried would do, compared with how things are now. */
+function changeNote(now, changed, change) {
+  const { all, item } = graph;
+  const today = all[all.length - 1].day;
+  if (!item.debt) {
+    const last = (plan) => item.show(plan.points[plan.points.length - 1].v);
+    const remaining = item.goal ? item.goal.target_cents - all[all.length - 1].v : 0;
+    const reached = remaining > 0 && dayReached(remaining, changed.monthly, today);
+    return `With ${signedShow(change.monthly)} a month: about ${last(changed)} by ${showDay(changed.points[changed.points.length - 1].day)}, instead of ${last(now)}.`
+      + (reached ? ` You'd reach your goal around ${showDay(reached)}.` : remaining > 0 ? " You wouldn't reach your goal." : "");
+  }
+  if (!changed.payoff) {
+    return changed.grows ? "That still doesn't cover the interest, so it wouldn't be paid off." : "That would still take more than 100 years to pay off.";
+  }
+  const when = changed.payoff === today ? "That pays it off now" : `Paid off around ${showDay(changed.payoff)}`;
+  if (!now.payoff) return `${when}. Without the change it isn't.`;
+  const saved = now.interest - changed.interest;
+  return when + (changed.payoff < now.payoff ? `, ${duration(changed.payoff, now.payoff)} sooner` : ", the same day as now")
+    + (saved > 0 ? `, saving about ${fmt(saved)} in interest.` : ".");
+}
+
+function duration(from, to) {
+  const count = (n, unit) => `${n} ${unit}${n === 1 ? "" : "s"}`;
+  const days = daysBetween(from, to), months = Math.round(days / 30.44);
+  if (days < 60) return count(days, "day");
+  return [months >= 12 && count(Math.floor(months / 12), "year"), months % 12 && count(months % 12, "month")].filter(Boolean).join(" ");
+}
+
+/** The change typed in under what-ifs, in cents. */
+function readChange() {
+  const read = (id) => {
+    const text = $(id).value.replace(/[$,\s]/g, "");
+    return text === "" || text === "-" ? 0 : Math.round(Number(text) * 100);
+  };
+  const monthly = read("try-monthly"), once = graph.item.debt ? read("try-once") : 0;
+  const wrong = (n) => !Number.isFinite(n) || Math.abs(n) > 1e14 || (graph.item.debt && n < 0);
+  if (wrong(monthly) || wrong(once)) {
+    return { ...NO_CHANGE, any: false, error: graph.item.debt ? "Enter a positive amount, like 200." : "Enter an amount, like 200 or -50." };
+  }
+  return { monthly, once, any: !!(monthly || once) };
+}
+for (const id of ["try-monthly", "try-once"]) $(id).addEventListener("input", () => { if (graph.all.length) showAhead(); });
+
+/** Empties the what-ifs and fills in the goal of the item being opened. */
+function showPlan() {
+  const { item } = graph;
+  $("goal-form").hidden = !!item.debt;
+  $("try-once-field").hidden = !item.debt;
+  $("try-monthly-label").textContent = item.debt ? "What if you paid extra each month?" : "What if it changed by this much more each month?";
+  $("try-monthly").value = $("try-once").value = "";
+  showGoal();
+}
+
+function showGoal() {
+  const { goal } = graph.item;
+  $("goal-amount").value = goal ? (goal.target_cents / 100).toFixed(2) : "";
+  $("goal-day").value = goal?.day || "";
+  $("goal-day").min = shiftDay(graph.all[graph.all.length - 1].day, 1);
+  $("goal-remove").hidden = !goal;
+  $("goal-error").textContent = "";
+}
+
+async function saveGoal(method, body) {
+  const { item } = graph;
+  if (!item) return;
+  $("goal-error").textContent = "";
+  try {
+    const { goal } = await call(method, item.path.replace("/api/history", "/api/goals"), body);
+    if (graph.item !== item) return;
+    item.goal = goal || null;
+    showGoal();
+    showAhead();
+  } catch (e) {
+    if (graph.item === item) showError(e, $("goal-error"));
+  }
+}
+$("goal-form").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  saveGoal("PUT", { amount: $("goal-amount").value, day: $("goal-day").value });
+});
+$("goal-remove").addEventListener("click", () => saveGoal("DELETE"));
+
+function showError(e, place) {
+  if ($("app").hidden) { $("graph").close(); $("password").focus(); } // signed out
+  else place.textContent = e.message;
 }
 
 function chooseRange(range) {
@@ -161,26 +290,27 @@ function showStats() {
 
 /** `sign`, `show` and `good` mean the same as for sparkline() in admin.js. */
 async function openGraph({ name, path, sign = 1, show = fmt, good = 1 }) {
-  const item = { sign, show, good, debt: null };
+  const item = { path, sign, show, good, debt: null, goal: null };
   Object.assign(graph, CLEARED, { item });
   $("graph-name").textContent = name;
   $("graph-value").textContent = $("graph-day").textContent = "";
   $("graph-note").textContent = "Loading…";
-  $("graph-ahead-note").textContent = "";
+  $("graph-ahead-note").textContent = $("graph-goal-note").textContent = "";
+  $("graph-legend").hidden = $("graph-plan").hidden = true;
   $("graph-plot").replaceChildren();
   $("graph-stats").replaceChildren();
   $("graph-range").hidden = $("graph-ahead-label").hidden = $("graph-plot").hidden = $("graph-table").hidden = true;
   $("graph-table").open = false;
   $("graph").showModal();
   try {
-    const { points, debt } = await call("GET", path);
+    const { points, debt, goal } = await call("GET", path);
     if (graph.item !== item) return; // closed, or another graph was opened meanwhile
-    item.debt = debt;
+    Object.assign(item, { debt, goal });
     graph.all = points.map(([day, cents]) => ({ day, t: Date.parse(day), v: sign * cents || 0 }));
   } catch (e) {
     if (graph.item !== item) return;
-    if ($("app").hidden) { $("graph").close(); $("password").focus(); } // signed out
-    else $("graph-note").textContent = e.message;
+    $("graph-note").textContent = "";
+    showError(e, $("graph-note"));
     return;
   }
   for (const id of ["graph-from", "graph-to"]) {
@@ -188,7 +318,9 @@ async function openGraph({ name, path, sign = 1, show = fmt, good = 1 }) {
     $(id).max = graph.all[graph.all.length - 1].day;
   }
   $("graph-range").hidden = graph.all.length < 2;
-  $("graph-ahead-label").hidden = false;
+  $("graph-ahead-label").hidden = $("graph-plan").hidden = false;
+  $("graph-ahead").value = savedAhead(); // a what-if may have turned it on for another item
+  showPlan();
   showSavedRange();
 }
 window.openGraph = openGraph; // for admin.js
@@ -229,11 +361,18 @@ function dayTicks(start, end, count) {
 }
 
 function drawGraph() {
-  const { points, ahead, shown, item } = graph;
+  const { points, ahead, changed, shown, item } = graph;
   const width = $("graph-plot").clientWidth, height = $("graph-plot").clientHeight;
   if (!points.length || !width || !height) return;
 
-  let min = Math.min(...shown.map((p) => p.low ?? p.v)), max = Math.max(...shown.map((p) => p.high ?? p.v));
+  const drawn = [...shown, ...changed.map((p) => ({ v: p.v }))];
+  let min = Math.min(...drawn.map((p) => p.low ?? p.v)), max = Math.max(...drawn.map((p) => p.high ?? p.v));
+  // A goal far off the graph would flatten the line, so it only gets a label at the edge.
+  const target = item.goal?.target_cents;
+  if (target !== undefined) {
+    const room = 4 * Math.max(max - min, Math.abs(max) / 4, Math.abs(min) / 4);
+    if (Math.max(max, target) - Math.min(min, target) <= room) { min = Math.min(min, target); max = Math.max(max, target); }
+  }
   if (min === max) { const room = Math.max(Math.abs(min) * 0.05, 100); min -= room; max += room; }
   const { step, ticks } = amountTicks(min, max, Math.max(2, Math.round(height / 80)));
   const low = ticks[0], high = ticks[ticks.length - 1];
@@ -255,6 +394,17 @@ function drawGraph() {
   const line = (list, name) => svgEl("polyline", { class: `line ${name} ${color(list)}`, points: path(list.map((p) => [p.t, p.v])) });
   const path = (list) => list.map(([t, v]) => x(t).toFixed(1) + "," + y(v).toFixed(1)).join(" ");
   const today = points[points.length - 1], future = [today, ...ahead];
+  const goalMarks = () => {
+    if (target === undefined) return [];
+    const inside = target >= low && target <= high, at = inside ? y(target) : target > high ? top : bottom;
+    const text = svgEl("text", { class: "goal-text", x: left + 6, y: at - top < 20 ? at + 16 : at - 6 }, `Goal ${item.show(target)}${inside ? "" : target > high ? " ↑" : " ↓"}`);
+    const due = item.goal.day ? Date.parse(item.goal.day) : NaN;
+    return [
+      ...(inside ? [svgEl("line", { class: "goal", x1: left, x2: right, y1: at, y2: at })] : []),
+      ...(inside && due >= start && due <= end ? [svgEl("circle", { class: "goal-dot", cx: x(due), cy: at, r: 4 })] : []),
+      text,
+    ];
+  };
   graph.colors = [color(points), color(future)];
   $("graph-plot").replaceChildren(svgEl("svg", { width, height, "aria-hidden": "true" },
     ...ticks.flatMap((v, i) => [
@@ -269,10 +419,21 @@ function drawGraph() {
         ...future.map((p) => [p.t, p.high ?? p.v]), ...future.toReversed().map((p) => [p.t, p.low ?? p.v])]) })]),
       line(future, "ahead"),
     ] : []),
+    ...(changed.length ? [svgEl("polyline", { class: "line changed", points: path([today, ...changed].map((p) => [p.t, p.v])) })] : []),
     line(points, ""),
+    ...goalMarks(),
     svgEl("line", { class: "cursor", y1: top, y2: bottom }),
     svgEl("circle", { class: "dot", r: 5 })));
   selectPoint(graph.selected);
+}
+
+/** The value at a time between two of the days in `list`. */
+function valueAt(list, t) {
+  const i = list.findIndex((p) => p.t >= t);
+  if (i === 0) return list[0].t === t ? list[0].v : graph.points[graph.points.length - 1].v;
+  if (i < 0) return list[list.length - 1].v;
+  const a = list[i - 1], b = list[i];
+  return Math.round(a.v + ((t - a.t) / (b.t - a.t)) * (b.v - a.v)) || 0;
 }
 
 /** Shows one day's balance, with its change since the start of the graph or, for a projected day, its range. */
@@ -283,7 +444,9 @@ function selectPoint(i) {
   const value = (p.ahead ? "≈ " : "") + item.show(p.v);
   $("graph-value").textContent = value;
   $("graph-day").textContent = p.ahead
-    ? `Projected for ${showDay(p.day)}` + (p.low === undefined ? "" : ` · likely ${item.show(p.low)} to ${item.show(p.high)}`)
+    ? `Projected for ${showDay(p.day)}`
+      + (graph.changed.length ? ` · ≈ ${item.show(valueAt(graph.changed, p.t))} with your change`
+        : p.low === undefined ? "" : ` · likely ${item.show(p.low)} to ${item.show(p.high)}`)
     : showDay(p.day) + (i ? ` · ${change > 0 ? "+" : ""}${item.show(change)} since ${showDay(points[0].day)}` : "");
 
   const plot = $("graph-plot");

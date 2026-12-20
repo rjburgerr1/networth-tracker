@@ -1,12 +1,12 @@
 [hidden] { display: none !important; }
 :root {
   --bg: #f6f7f9; --card: #fff; --text: #16181d; --muted: #6b7280;
-  --accent: #0f766e; --pos: #15803d; --neg: #b91c1c; --line: #e5e7eb; --warn: #b45309;
+  --accent: #0f766e; --pos: #15803d; --neg: #b91c1c; --line: #e5e7eb; --warn: #b45309; --changed: #2563eb;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #0f1115; --card: #181b21; --text: #eef0f3; --muted: #9aa3af;
-          --accent: #2dd4bf; --pos: #4ade80; --neg: #f87171; --line: #2a2f37; --warn: #fbbf24; }
+          --accent: #2dd4bf; --pos: #4ade80; --neg: #f87171; --line: #2a2f37; --warn: #fbbf24; --changed: #60a5fa; }
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text);
@@ -58,8 +58,12 @@ h2 { font-size: 17px; margin: 0 0 8px; }
 .graph-body { padding: 16px; }
 .graph-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .graph-head h2 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-#graph-day, #graph-note, #graph-ahead-note { margin: 0; }
-#graph-note:empty, #graph-ahead-note:empty { display: none; }
+#graph-day, #graph-note, #graph-ahead-note, #graph-goal-note, #graph-legend, #try-note { margin: 0; }
+#graph-note:empty, #graph-ahead-note:empty, #graph-goal-note:empty, #goal-error:empty, #try-note:empty { display: none; }
+#graph-legend { display: flex; gap: 16px; }
+.key::before { content: ""; display: inline-block; width: 24px; margin-right: 6px; vertical-align: middle; border-top: 2px dashed var(--muted); }
+.key.changed::before { border-top: 3px dotted var(--changed); }
+#graph-plan { margin-top: 8px; } #graph-plan .field { flex-basis: 180px; } #goal-remove { align-self: flex-end; }
 .graph-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 16px; }
 #graph-ahead-label { display: flex; align-items: center; gap: 6px; }
 #graph-ahead { width: auto; padding: 6px 8px; }
@@ -71,6 +75,9 @@ h2 { font-size: 17px; margin: 0 0 8px; }
 #graph-plot .dot { fill: var(--muted); stroke: var(--card); stroke-width: 2; }
 #graph-plot .cursor { stroke: var(--muted); stroke-dasharray: 3 3; }
 #graph-plot .line.ahead { stroke-dasharray: 6 5; }
+#graph-plot .line.changed { stroke: var(--changed); stroke-width: 2.5; stroke-dasharray: 0 6; }
+#graph-plot .goal { stroke: var(--text); stroke-dasharray: 10 4; } #graph-plot text.goal-text { fill: var(--text); font-weight: 600; }
+#graph-plot .goal-dot { fill: var(--card); stroke: var(--text); stroke-width: 2; }
 #graph-plot .band { fill: var(--muted); opacity: .16; }
 #graph-plot .line.pos { stroke: var(--pos); } #graph-plot .dot.pos { fill: var(--pos); }
 #graph-plot .line.neg { stroke: var(--neg); } #graph-plot .dot.neg { fill: var(--neg); }
@@ -97,6 +104,7 @@ h2 { font-size: 17px; margin: 0 0 8px; }
 .row input { flex: 1; min-width: 120px; }
 .row .field { flex: 1 1 140px; color: var(--muted); }
 .row .field > * { display: block; margin-top: 4px; min-width: 0; font-size: 16px; }
+.row .field > span { display: inline; font-size: inherit; }
 .row > button[type="submit"] { align-self: flex-end; }
 .list .wide { flex-basis: 100%; }
 input, textarea, select { width: 100%; padding: 10px; border-radius: 10px; border: 1px solid var(--line);

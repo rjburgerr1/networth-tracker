@@ -141,8 +141,26 @@
       </label>
     </div>
     <div id="graph-plot" role="slider" tabindex="0" aria-label="Day"></div>
+    <p id="graph-legend" class="muted small" hidden><span class="key">As things are</span><span class="key changed">With your change</span></p>
     <p id="graph-note" class="muted small"></p>
+    <p id="graph-goal-note" class="small"></p>
     <p id="graph-ahead-note" class="muted small"></p>
+    <details id="graph-plan">
+      <summary class="small">Goals and what-ifs</summary>
+      <form id="goal-form" class="row">
+        <label class="field small">Goal <input id="goal-amount" required inputmode="decimal" placeholder="e.g. 10000"></label>
+        <label class="field small">Reach it by (optional) <input id="goal-day" type="date"></label>
+        <button type="submit">Save goal</button>
+        <button type="button" id="goal-remove" class="danger">Remove</button>
+      </form>
+      <p id="goal-error" class="status" role="alert"></p>
+      <div class="row">
+        <label class="field small"><span id="try-monthly-label"></span> <input id="try-monthly" inputmode="decimal" placeholder="e.g. 200"></label>
+        <label class="field small" id="try-once-field">What if you made a one-time payment now? <input id="try-once" inputmode="decimal" placeholder="e.g. 1000"></label>
+      </div>
+      <p id="try-note" class="small" role="status"></p>
+      <p class="muted small">What-ifs aren't saved and don't change your balances or payments.</p>
+    </details>
     <dl id="graph-stats"></dl>
     <details id="graph-table">
       <summary class="small">Daily balances</summary>

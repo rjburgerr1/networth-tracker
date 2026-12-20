@@ -74,7 +74,7 @@ async function api(request, env, url, ctx) {
   if (!(await isAdmin(request, env))) throw new HttpError(401, "Please sign in.");
 
   if (path === "/api/state" && method === "GET") return json(await adminState(env));
-  if (path === "/api/history" && method === "GET") return json({ points: await totalHistory(env) });
+  if (path === "/api/history" && method === "GET") return json(await totalHistory(env));
   if (path === "/api/connect" && method === "POST") return connect(request, env);
   if (path === "/api/connect" && method === "DELETE") {
     await env.DB.prepare("DELETE FROM settings WHERE key IN ('access_url', 'last_errors', 'last_error')").run();
@@ -93,6 +93,14 @@ async function api(request, env, url, ctx) {
   if ((m = path.match(/^\/api\/history\/([^/]+)$/)) && method === "GET") {
     return json(await itemHistory(env, decodeURIComponent(m[1])));
   }
+  if ((m = path.match(/^\/api\/goals(?:\/([^/]+))?$/))) {
+    const id = decodeURIComponent(m[1] || ""); // none: the net worth total
+    if (method === "PUT") return setGoal(request, env, id);
+    if (method === "DELETE") {
+      await env.DB.prepare("DELETE FROM goals WHERE item_id = ?").bind(id).run();
+      return json({ ok: true });
+    }
+  }
   if ((m = path.match(/^\/api\/accounts\/([^/]+)$/)) && method === "PATCH") {
     const body = await readJson(request);
     const id = decodeURIComponent(m[1]);
@@ -108,6 +116,7 @@ async function api(request, env, url, ctx) {
     const id = decodeURIComponent(m[1]);
     await env.DB.batch([
       env.DB.prepare("DELETE FROM balance_history WHERE item_id = ?").bind(id),
+      env.DB.prepare("DELETE FROM goals WHERE item_id = ?").bind(id),
       env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(id),
     ]);
     await snapshot(env);
@@ -132,6 +141,7 @@ async function api(request, env, url, ctx) {
   if ((m = path.match(/^\/api\/manual\/([^/]+)$/)) && method === "DELETE") {
     await env.DB.batch([
       env.DB.prepare("DELETE FROM balance_history WHERE item_id = ?").bind(m[1]),
+      env.DB.prepare("DELETE FROM goals WHERE item_id = ?").bind(m[1]),
       env.DB.prepare("DELETE FROM manual_entries WHERE id = ?").bind(m[1]),
     ]);
     await snapshot(env);
@@ -457,7 +467,7 @@ function parseDebt(body, env, old) {
   if (payment === 0) return none;
   if (!FREQUENCIES.includes(body.frequency)) throw new HttpError(400, "Choose how often you pay.");
   const nextDay = String(body.next_day || "");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDay) || Number.isNaN(Date.parse(nextDay)) || shiftDay(nextDay, 0) !== nextDay) {
+  if (!isDay(nextDay)) {
     throw new HttpError(400, "Choose the date of the next payment.");
   }
   if (nextDay < localDay(env)) throw new HttpError(400, "The next payment can't be in the past.");
@@ -612,7 +622,26 @@ async function totalHistory(env) {
   const { total } = await currentTotal(env);
   const today = localDay(env);
   const { results } = await env.DB.prepare("SELECT day, total_cents FROM snapshots WHERE day < ? ORDER BY day").bind(today).all();
-  return [...results.map((r) => [r.day, r.total_cents]), [today, total]];
+  return { points: [...results.map((r) => [r.day, r.total_cents]), [today, total]], goal: await getGoal(env, "") };
+}
+
+const getGoal = (env, id) => env.DB.prepare("SELECT target_cents, day FROM goals WHERE item_id = ?").bind(id).first();
+
+async function setGoal(request, env, id) {
+  const body = await readJson(request);
+  const target = toCents(body.amount);
+  if (target == null || Math.abs(target) > MAX_CENTS) throw new HttpError(400, "Enter the goal as a number, like 10000.");
+  const day = String(body.day || "") || null;
+  if (day && !isDay(day)) throw new HttpError(400, "Choose a valid date, or leave it empty.");
+  if (day && day <= localDay(env)) throw new HttpError(400, "Choose a date after today, or leave it empty.");
+  if (id && !(await env.DB.prepare("SELECT 1 FROM accounts WHERE id = ?1 UNION ALL SELECT 1 FROM manual_entries WHERE id = ?1").bind(id).first())) {
+    throw new HttpError(404, "That item no longer exists.");
+  }
+  await env.DB.prepare(
+    `INSERT INTO goals (item_id, target_cents, day) VALUES (?, ?, ?)
+     ON CONFLICT(item_id) DO UPDATE SET target_cents = excluded.target_cents, day = excluded.day`,
+  ).bind(id, target, day).run();
+  return json({ goal: { target_cents: target, day } });
 }
 
 /** One account, manual entry or debt, with the sign it is stored with. A debt comes with its payment plan. */
@@ -630,7 +659,10 @@ async function itemHistory(env, id) {
   const { results } = await env.DB.prepare(
     "SELECT day, balance_cents FROM balance_history WHERE item_id = ? AND day < ? ORDER BY day",
   ).bind(id, today).all();
-  return { points: [...results.map((r) => [r.day, r.balance_cents]), [today, item.balance_cents ?? item.amount_cents]] };
+  return {
+    points: [...results.map((r) => [r.day, r.balance_cents]), [today, item.balance_cents ?? item.amount_cents]],
+    goal: await getGoal(env, id),
+  };
 }
 
 async function summary(env) {
@@ -733,6 +765,9 @@ async function readJson(request) {
   }
   try { return (await request.json()) || {}; } catch { throw new HttpError(400, "Invalid JSON."); }
 }
+
+/** A real date as YYYY-MM-DD. */
+const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && shiftDay(v, 0) === v;
 
 function toCents(v) {
   const n = Number(String(v ?? "").replace(/[$,\s]/g, ""));
