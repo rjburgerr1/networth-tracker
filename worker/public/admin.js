@@ -88,7 +88,7 @@ async function load() {
 
   const acc = $("accounts");
   acc.replaceChildren();
-  if (!s.accounts.length) acc.append(el("li", { class: "muted" }, "No accounts yet. Connect your bank in the SimpleFIN tab."));
+  if (!s.accounts.length && !s.debts.length) acc.append(el("li", { class: "muted" }, "No accounts yet. Connect your bank in the SimpleFIN tab."));
   for (const a of s.accounts) {
     const v = a.flipped ? -a.balance_cents : a.balance_cents;
     const notes = [a.org, a.foreign ? a.currency + " (left out)" : "", a.balance_date ? "as of " + new Date(a.balance_date * 1000).toLocaleDateString() : ""].filter(Boolean).join(" · ");
@@ -97,6 +97,13 @@ async function load() {
       el("span", { class: "amt " + cls(v) }, a.foreign ? `${(a.balance_cents / 100).toLocaleString()}` : fmt(v)),
       el("button", { type: "button", onclick: () => guarded(async () => { await call("PATCH", `/api/accounts/${encodeURIComponent(a.id)}`, { excluded: !a.excluded }); load(); }) }, a.excluded ? "Include" : "Exclude"),
       el("button", { type: "button", onclick: () => guarded(async () => { await call("PATCH", `/api/accounts/${encodeURIComponent(a.id)}`, { flipped: !a.flipped }); load(); }) }, a.flipped ? "Unflip" : "Flip"),
+    ));
+  }
+  for (const d of s.debts) {
+    acc.append(el("li", {},
+      el("span", { class: "name" }, d.name, el("small", {}, "Debt · " + debtSchedule(d))),
+      el("span", { class: "amt " + cls(-d.owed_cents) }, fmt(d.owed_cents ? -d.owed_cents : 0)),
+      el("button", { type: "button", onclick: () => { openTab($("tab-debts")); $("tab-debts").focus(); } }, "Manage"),
     ));
   }
 
@@ -193,11 +200,14 @@ function changeForm(debt) {
     field("What changed", kind), field("Amount", amount), field("Note", note), el("button", { type: "submit" }, "Save"));
 }
 
+function debtSchedule(d) {
+  if (!d.payment_cents) return "No automatic payment";
+  return `${fmt(d.payment_cents)} ${FREQUENCY[d.frequency]}` + (d.owed_cents ? ` · next ${showDay(d.next_day)}` : " · paid off");
+}
+
 function renderDebts(s) {
   const open = new Set([...document.querySelectorAll("#debts details[open]")].map((d) => d.dataset.debt));
   $("debts").replaceChildren(...s.debts.map((d) => {
-    const schedule = !d.payment_cents ? "No automatic payment"
-      : `${fmt(d.payment_cents)} ${FREQUENCY[d.frequency]}` + (d.owed_cents ? ` · next ${showDay(d.next_day)}` : " · paid off");
     const change = el("div", { class: "wide", hidden: "" }, changeForm(d));
     const edit = el("div", { class: "wide", hidden: "" }, debtForm(s.today, d, (body) => call("PATCH", `/api/debts/${d.id}`, body)));
     const toggle = (show, hide) => () => { show.hidden = !show.hidden; hide.hidden = true; };
@@ -212,7 +222,7 @@ function renderDebts(s) {
         }) }, "Undo") : null))));
     history.open = open.has(d.id);
     return el("li", {},
-      el("span", { class: "name" }, d.name, el("small", {}, schedule)),
+      el("span", { class: "name" }, d.name, el("small", {}, debtSchedule(d))),
       el("span", { class: "amt " + cls(-d.owed_cents) }, fmt(d.owed_cents)),
       el("button", { type: "button", onclick: toggle(change, edit) }, "Record change"),
       el("button", { type: "button", onclick: toggle(edit, change) }, "Edit"),
