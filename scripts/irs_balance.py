@@ -34,11 +34,11 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from dotenv import dotenv_values
-from selenium import webdriver
 from selenium.common.exceptions import WebDriverException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
+from chrome_window import open_chrome
 from networth_worker import Refused, Worker, dollars
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -216,7 +216,7 @@ def main() -> int:
         return 1
     known = LABEL_FILE.read_text(encoding="utf-8") if LABEL_FILE.exists() and "--pick" not in flags else ""
     try:
-        driver = webdriver.Chrome()  # a throwaway profile
+        driver = open_chrome()  # a throwaway profile
     except WebDriverException as e:
         print(f"Couldn't open Chrome: {e.msg}")
         return 1

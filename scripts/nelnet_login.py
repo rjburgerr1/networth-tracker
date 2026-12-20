@@ -34,6 +34,7 @@ from selenium import webdriver
 from selenium.common.exceptions import WebDriverException
 from selenium.webdriver.common.by import By
 
+from chrome_window import open_chrome
 from networth_worker import Refused, Worker, dollars, pause
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -221,7 +222,7 @@ def main() -> int:
     options = webdriver.ChromeOptions()
     # Its own profile, so Nelnet can remember this browser if you tell it to.
     options.add_argument(f"--user-data-dir={ROOT / 'data' / 'nelnet-browser'}")
-    driver = webdriver.Chrome(options=options)
+    driver = open_chrome(options)
     try:
         driver.set_window_size(1400, 950)  # narrower, and Nelnet's menu covers the page
         driver.get(SITE + LOG_IN)
@@ -250,6 +251,9 @@ def main() -> int:
             return 1
     except WebDriverException:
         print("The window was closed or stopped responding.")
+        return 1
+    except KeyboardInterrupt:
+        print("\nNothing saved.")
         return 1
     finally:
         try:
