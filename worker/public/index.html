@@ -21,25 +21,34 @@
 
   <div id="app" hidden>
     <header class="card total-card">
-      <p class="label">Net worth</p>
-      <p id="total" class="total">–</p>
-      <p id="changes" class="muted"></p>
-      <ul id="warnings" class="warnings"></ul>
-      <p id="status" class="status" hidden></p>
-      <div class="row center">
+      <div>
+        <p class="label">Net worth</p>
+        <p id="total" class="total">–</p>
+      </div>
+      <div class="row">
         <button type="button" id="sync">Sync now</button>
         <a id="open-display" class="button secondary" href="/display">Open wall display</a>
         <button type="button" id="logout" class="secondary">Sign out</button>
       </div>
+      <p id="changes" class="muted"></p>
+      <ul id="warnings" class="warnings"></ul>
+      <p id="status" class="status" hidden></p>
     </header>
 
-    <section class="card">
+    <div class="tabs" role="tablist" aria-label="Sections">
+      <button type="button" role="tab" id="tab-accounts" aria-controls="panel-accounts" aria-selected="true">Accounts</button>
+      <button type="button" role="tab" id="tab-manual" aria-controls="panel-manual" aria-selected="false" tabindex="-1">Manual</button>
+      <button type="button" role="tab" id="tab-devices" aria-controls="panel-devices" aria-selected="false" tabindex="-1">Devices</button>
+      <button type="button" role="tab" id="tab-simplefin" aria-controls="panel-simplefin" aria-selected="false" tabindex="-1">SimpleFIN</button>
+    </div>
+
+    <section class="card" id="panel-accounts" role="tabpanel" aria-labelledby="tab-accounts">
       <h2>Accounts from SimpleFIN</h2>
       <p class="muted small">Exclude leaves an account out of the total. Flip changes its sign if a debt shows as a positive number. Accounts not in USD are left out automatically.</p>
       <ul id="accounts" class="list"></ul>
     </section>
 
-    <section class="card">
+    <section class="card" id="panel-manual" role="tabpanel" aria-labelledby="tab-manual" hidden>
       <h2>Manual debits and credits</h2>
       <p class="muted small">Positive adds to net worth (a car, cash, money owed to you). Negative subtracts (a loan, money you owe).</p>
       <form id="manual-form" class="row">
@@ -50,7 +59,7 @@
       <ul id="manual" class="list"></ul>
     </section>
 
-    <section class="card">
+    <section class="card" id="panel-devices" role="tabpanel" aria-labelledby="tab-devices" hidden>
       <h2>Wall displays and phones</h2>
       <p class="muted small">Each display or phone gets its own read-only key. It can see the totals and nothing else. Remove a key to cut that device off.</p>
       <p class="small"><b>This device:</b> press "Open wall display" at the top of this page. It pairs by itself.</p>
@@ -72,18 +81,7 @@
       <ul id="keys" class="list"></ul>
     </section>
 
-    <section class="card">
-      <h2>Weather colors</h2>
-      <p class="muted small">The big number on the wall display and phone widget is shaded by your local weather: icy blue when it's cold, gold to red as it warms up, with a second color for sun, clouds, rain, snow or storms.</p>
-      <p id="weather-state" class="small"></p>
-      <form id="location-form" class="row">
-        <input id="location" placeholder="City, ST or ZIP, e.g. Minneapolis, MN" maxlength="80">
-        <button type="submit">Set location</button>
-        <button type="button" id="clear-location" class="secondary">Turn off</button>
-      </form>
-    </section>
-
-    <section class="card">
+    <section class="card" id="panel-simplefin" role="tabpanel" aria-labelledby="tab-simplefin" hidden>
       <h2>SimpleFIN connection</h2>
       <p id="conn-state" class="muted"></p>
       <p class="small">Get a setup token at <a href="https://beta-bridge.simplefin.org" target="_blank" rel="noopener noreferrer">SimpleFIN Bridge</a>. It works only once. The resulting access URL is stored encrypted on your Worker and never shown again.</p>

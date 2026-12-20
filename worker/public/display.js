@@ -59,7 +59,6 @@ async function refresh() {
     if (!res.ok) throw new Error(String(res.status));
     const s = await res.json();
     $("total").textContent = money.format(s.total_cents / 100);
-    paintWeather(s.weather);
     change("today", s.change_today_cents);
     change("month", s.change_30d_cents);
     drawChart(s.history);
@@ -71,20 +70,6 @@ async function refresh() {
   } catch {
     // Keep showing the last numbers; fade them if they get old.
     if (Date.now() - lastOk > 30 * 60 * 1000) $("stage").classList.add("dim");
-  }
-}
-
-function paintWeather(w) {
-  const total = $("total");
-  if (w && w.colors) {
-    total.style.backgroundImage = `linear-gradient(100deg, ${w.colors[0]} 10%, ${w.colors[1]} 90%)`;
-    total.classList.add("weather-tint");
-    $("weather").textContent = `${w.temp_f}°F · ${w.condition} · ${w.place}`;
-    $("weather").hidden = false;
-  } else {
-    total.style.backgroundImage = "";
-    total.classList.remove("weather-tint");
-    $("weather").hidden = true;
   }
 }
 

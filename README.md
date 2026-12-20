@@ -57,8 +57,8 @@ npx wrangler d1 create networth         # prints a database_id
    npm run deploy
    ```
    It prints your address, like `https://networth.<you>.workers.dev`.
-4. Open that address, sign in, and under **SimpleFIN connection** paste a **setup token** from SimpleFIN Bridge. The first sync runs right away.
-5. Add any **manual debits and credits**.
+4. Open that address, sign in, and in the **SimpleFIN** tab paste a **setup token** from SimpleFIN Bridge. The first sync runs right away.
+5. Add any manual debits and credits in the **Manual** tab.
 
 To update later: `git pull` and `npm run deploy` again (new database changes are applied automatically).
 
@@ -71,16 +71,12 @@ SimpleFIN doesn't cover Nelnet's federal loan site, so `scripts/nelnet_login.py`
 
 It **accepts Nelnet's [federal notice and terms](https://nelnet.studentaid.gov/account/agreements) for you**, so read them first. Nothing is saved if the loan groups don't add up to Nelnet's total, or if the total moved by more than 20% and $1,000 (`--force` accepts that). Keep the entry's name, or the next run adds a second one.
 
-## Weather colors
-
-In the admin page under **Weather colors**, enter your city (`Minneapolis, MN`) or ZIP. The big number on the wall display, phone app and widget is then shaded by the local weather: icy blue when it's cold, through pale gold to orange and red as it gets hotter, blending into a second color for sun, clear night, clouds, fog, rain, snow or storms. Weather comes from [Open-Meteo](https://open-meteo.com) (free, no API key) and is checked at most every 15 minutes. Turn it off to go back to plain white.
-
 ## Put it on a wall monitor
 
 Pair the screen. There is no key to copy:
 
 - **Signed in to the admin page on that device?** Press **Open wall display**. Sign out of the admin page afterwards if other people use the device; the display keeps working.
-- **Otherwise**, open `https://networth.<you>.workers.dev/display` on it. It shows a 6-digit code that works for 10 minutes. On your computer or phone, enter the code in the admin page under **Wall displays and phones**. Only enter a code you can see on your own screen.
+- **Otherwise**, open `https://networth.<you>.workers.dev/display` on it. It shows a 6-digit code that works for 10 minutes. On your computer or phone, enter the code in the admin page's **Devices** tab. Only enter a code you can see on your own screen.
 
 The page goes full black with the number large, refreshes every 5 minutes, keeps the screen awake where the browser allows, and shifts slightly every few minutes so nothing burns in.
 
@@ -90,12 +86,12 @@ Good devices to drive the monitor, cheapest first:
 - **A Fire TV Stick or Chromecast with Google TV** plugged into the monitor, with a browser app (Silk, or a kiosk app such as Fully Kiosk Browser).
 - **A Raspberry Pi**: start Chromium with `chromium --kiosk --noerrdialogs https://networth.<you>.workers.dev/display`.
 
-You can also pair with a link, under **Use a link or key instead**. The key is in the link's `#` part, which browsers never send to servers; the page saves it and removes it from the address bar.
+You can also pair with a link, under **Use a link or key instead** in the **Devices** tab. The key is in the link's `#` part, which browsers never send to servers; the page saves it and removes it from the address bar.
 
 ## Put it on your phone
 
 1. Install the app from this repo's [latest release](../../releases/latest) (download `networth.apk` on the phone and allow your browser to install apps when asked).
-2. Open the admin page on the phone, open **Use a link or key instead**, create a key for the phone and tap **tap to pair**. The app opens and asks you to confirm your server's address.
+2. Open the admin page on the phone, open **Use a link or key instead** in the **Devices** tab, create a key for the phone and tap **tap to pair**. The app opens and asks you to confirm your server's address.
 3. If you use the admin page on another device, copy the **Android** line instead, paste it into the app and tap **Pair**.
 4. Long-press the home screen → Widgets → **Net Worth**. Tap the widget to open the app, or the arrow to refresh. The app can hide amounts on the widget.
 

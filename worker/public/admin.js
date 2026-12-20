@@ -36,6 +36,41 @@ async function guarded(fn) {
 
 function showLogin() { $("app").hidden = true; $("login").hidden = false; $("password").focus(); }
 
+// One section shows at a time. The open tab is kept in the address, so a reload stays on it.
+const tabs = [...document.querySelectorAll('[role="tab"]')];
+
+function showTab(tab) {
+  for (const t of tabs) {
+    const on = t === tab;
+    t.setAttribute("aria-selected", String(on));
+    t.tabIndex = on ? 0 : -1;
+    $(t.getAttribute("aria-controls")).hidden = !on;
+  }
+}
+
+function openTab(tab) {
+  showTab(tab);
+  history.replaceState(null, "", "#" + tab.id.slice(4));
+}
+
+function tabFromAddress() {
+  showTab(tabs.find((t) => "#" + t.id.slice(4) === location.hash) || tabs[0]);
+}
+
+tabs.forEach((tab, i) => {
+  tab.addEventListener("click", () => openTab(tab));
+  tab.addEventListener("keydown", (ev) => {
+    const to = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: tabs.length - 1 }[ev.key];
+    if (to === undefined) return;
+    ev.preventDefault();
+    const next = tabs[(to + tabs.length) % tabs.length];
+    openTab(next);
+    next.focus();
+  });
+});
+window.addEventListener("hashchange", tabFromAddress);
+tabFromAddress();
+
 async function load() {
   let s;
   try { s = await call("GET", "/api/state"); } catch { return; }
@@ -53,7 +88,7 @@ async function load() {
 
   const acc = $("accounts");
   acc.replaceChildren();
-  if (!s.accounts.length) acc.append(el("li", { class: "muted" }, "No accounts yet. Connect SimpleFIN below."));
+  if (!s.accounts.length) acc.append(el("li", { class: "muted" }, "No accounts yet. Connect your bank in the SimpleFIN tab."));
   for (const a of s.accounts) {
     const v = a.flipped ? -a.balance_cents : a.balance_cents;
     const notes = [a.org, a.foreign ? a.currency + " (left out)" : "", a.balance_date ? "as of " + new Date(a.balance_date * 1000).toLocaleDateString() : ""].filter(Boolean).join(" · ");
@@ -94,17 +129,6 @@ async function load() {
       }) }, "Remove"),
     ));
   }
-
-  const w = sum.weather;
-  $("weather-state").replaceChildren();
-  if (s.location) {
-    const swatch = el("span", { class: "swatch" });
-    if (w) swatch.style.backgroundImage = `linear-gradient(90deg, ${w.colors[0]}, ${w.colors[1]})`;
-    $("weather-state").append(swatch, ` ${s.location.name}` + (w ? `: ${w.temp_f}°F, ${w.condition}` : " (weather not loaded yet)"));
-  } else {
-    $("weather-state").textContent = "Off. Set a location to turn it on.";
-  }
-  $("clear-location").hidden = !s.location;
 
   $("conn-state").textContent = s.connected
     ? (s.connected_via_secret ? "Connected through the SIMPLEFIN_ACCESS_URL secret." : "Connected. The access URL is stored encrypted on your Worker.")
@@ -211,19 +235,6 @@ $("key-form").addEventListener("submit", (ev) => {
     await load();
   });
 });
-
-$("location-form").addEventListener("submit", (ev) => {
-  ev.preventDefault();
-  guarded(async () => {
-    await call("POST", "/api/location", { query: $("location").value });
-    $("location").value = "";
-    await load();
-  });
-});
-
-$("clear-location").addEventListener("click", () => guarded(async () => {
-  await call("DELETE", "/api/location"); load();
-}));
 
 $("connect").addEventListener("click", () => guarded(async () => {
   const token = $("token").value.trim();
