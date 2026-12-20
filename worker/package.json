@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
+    "dev": "wrangler dev --live-reload",
     "deploy": "wrangler d1 migrations apply networth --remote && wrangler deploy",
     "db:local": "wrangler d1 migrations apply networth --local"
   },
