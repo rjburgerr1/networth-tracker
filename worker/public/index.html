@@ -129,20 +129,26 @@
         <p id="graph-value" class="total"></p>
         <p id="graph-day" class="muted small"></p>
       </div>
-      <label id="graph-ahead-label" class="muted small" hidden>Project ahead
-        <select id="graph-ahead">
-          <option value="0">Off</option>
-          <option value="3">3 months</option>
-          <option value="6">6 months</option>
-          <option value="12">1 year</option>
-          <option value="24">2 years</option>
-          <option value="60">5 years</option>
-        </select>
-      </label>
+      <div class="graph-tools">
+        <select id="graph-compare" aria-label="Compare with" hidden></select>
+        <label id="graph-percent-label" class="muted small" hidden><input type="checkbox" id="graph-percent"> % change</label>
+        <label id="graph-ahead-label" class="muted small" hidden>Project ahead
+          <select id="graph-ahead">
+            <option value="0">Off</option>
+            <option value="3">3 months</option>
+            <option value="6">6 months</option>
+            <option value="12">1 year</option>
+            <option value="24">2 years</option>
+            <option value="60">5 years</option>
+          </select>
+        </label>
+      </div>
     </div>
     <div id="graph-plot" role="slider" tabindex="0" aria-label="Day"></div>
+    <ul id="graph-series" class="small" hidden></ul>
     <p id="graph-legend" class="muted small" hidden><span class="key">As things are</span><span class="key changed">With your change</span></p>
     <p id="graph-note" class="muted small"></p>
+    <p id="graph-marks-note" class="muted small"></p>
     <p id="graph-goal-note" class="small"></p>
     <p id="graph-ahead-note" class="muted small"></p>
     <details id="graph-plan">
@@ -162,6 +168,7 @@
       <p class="muted small">What-ifs aren't saved and don't change your balances or payments.</p>
     </details>
     <dl id="graph-stats"></dl>
+    <button type="button" id="graph-csv" class="secondary" hidden>Download CSV</button>
     <details id="graph-table">
       <summary class="small">Daily balances</summary>
       <ul id="graph-days" class="list small"></ul>

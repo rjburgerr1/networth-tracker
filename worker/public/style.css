@@ -2,11 +2,13 @@
 :root {
   --bg: #f6f7f9; --card: #fff; --text: #16181d; --muted: #6b7280;
   --accent: #0f766e; --pos: #15803d; --neg: #b91c1c; --line: #e5e7eb; --warn: #b45309; --changed: #2563eb;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #0f1115; --card: #181b21; --text: #eef0f3; --muted: #9aa3af;
-          --accent: #2dd4bf; --pos: #4ade80; --neg: #f87171; --line: #2a2f37; --warn: #fbbf24; --changed: #60a5fa; }
+          --accent: #2dd4bf; --pos: #4ade80; --neg: #f87171; --line: #2a2f37; --warn: #fbbf24; --changed: #60a5fa;
+          --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; }
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text);
@@ -58,15 +60,26 @@ h2 { font-size: 17px; margin: 0 0 8px; }
 .graph-body { padding: 16px; }
 .graph-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .graph-head h2 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-#graph-day, #graph-note, #graph-ahead-note, #graph-goal-note, #graph-legend, #try-note { margin: 0; }
-#graph-note:empty, #graph-ahead-note:empty, #graph-goal-note:empty, #goal-error:empty, #try-note:empty { display: none; }
+#graph-day, #graph-note, #graph-ahead-note, #graph-goal-note, #graph-marks-note, #graph-legend, #try-note { margin: 0; }
+#graph-note:empty, #graph-ahead-note:empty, #graph-goal-note:empty, #graph-marks-note:empty, #goal-error:empty, #try-note:empty { display: none; }
 #graph-legend { display: flex; gap: 16px; }
 .key::before { content: ""; display: inline-block; width: 24px; margin-right: 6px; vertical-align: middle; border-top: 2px dashed var(--muted); }
 .key.changed::before { border-top: 3px dotted var(--changed); }
 #graph-plan { margin-top: 8px; } #graph-plan .field { flex-basis: 180px; } #goal-remove { align-self: flex-end; }
 .graph-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 16px; }
 #graph-ahead-label { display: flex; align-items: center; gap: 6px; }
-#graph-ahead { width: auto; padding: 6px 8px; }
+.graph-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+#graph-ahead, #graph-compare { width: auto; max-width: 180px; padding: 6px 8px; }
+#graph-percent-label { display: flex; align-items: center; gap: 6px; } #graph-percent { width: auto; }
+#graph-csv { padding: 6px 10px; font-size: 13px; margin: 0 0 8px; }
+/* Compared items: a color and, from the third on, a dash pattern each. */
+.s1 { --s: var(--s1); } .s2 { --s: var(--s2); } .s3 { --s: var(--s3); } .s4 { --s: var(--s4); }
+#graph-series { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0 0 8px; padding: 0; list-style: none; }
+#graph-series li { display: flex; align-items: center; gap: 6px; }
+#graph-series li::before { content: ""; width: 20px; border-top: 3px solid var(--s); }
+#graph-series li.s3::before, #graph-series li.s4::before { border-top-style: dashed; }
+#graph-series b { font-variant-numeric: tabular-nums; }
+#graph-series button { padding: 0 8px; background: transparent; color: var(--muted); font-size: 18px; line-height: 24px; }
 #graph-plot { height: min(420px, 48dvh); margin: 12px 0; touch-action: pan-y; cursor: crosshair; border-radius: 8px; }
 #graph-plot svg { display: block; }
 #graph-plot text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -76,6 +89,10 @@ h2 { font-size: 17px; margin: 0 0 8px; }
 #graph-plot .cursor { stroke: var(--muted); stroke-dasharray: 3 3; }
 #graph-plot .line.ahead { stroke-dasharray: 6 5; }
 #graph-plot .line.changed { stroke: var(--changed); stroke-width: 2.5; stroke-dasharray: 0 6; }
+#graph-plot .line.series { stroke: var(--s); }
+#graph-plot .line.s3 { stroke-dasharray: 8 4; } #graph-plot .line.s4 { stroke-dasharray: 3 5; }
+#graph-plot .dot.series { fill: var(--s); }
+#graph-plot .mark { fill: var(--card); stroke: var(--text); stroke-width: 2; }
 #graph-plot .goal { stroke: var(--text); stroke-dasharray: 10 4; } #graph-plot text.goal-text { fill: var(--text); font-weight: 600; }
 #graph-plot .goal-dot { fill: var(--card); stroke: var(--text); stroke-width: 2; }
 #graph-plot .band { fill: var(--muted); opacity: .16; }

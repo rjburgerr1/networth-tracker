@@ -619,10 +619,46 @@ export function debtTrend(events, from, today) {
 // current amount, so a graph always agrees with the number it was opened from.
 
 async function totalHistory(env) {
-  const { total } = await currentTotal(env);
+  const current = await currentTotal(env);
   const today = localDay(env);
   const { results } = await env.DB.prepare("SELECT day, total_cents FROM snapshots WHERE day < ? ORDER BY day").bind(today).all();
-  return { points: [...results.map((r) => [r.day, r.total_cents]), [today, total]], goal: await getGoal(env, "") };
+  return {
+    points: [...results.map((r) => [r.day, r.total_cents]), [today, current.total]],
+    split: await splitHistory(env, current, today),
+    goal: await getGoal(env, ""),
+  };
+}
+
+/** What you own and what you owe now, both as positive amounts. */
+function ownAndOwe({ accounts, manual, debts }) {
+  const values = [...accounts.map(accountValue), ...manual.map((m) => m.amount_cents), ...debts.map((d) => -d.owed_cents)];
+  return {
+    own: values.reduce((s, v) => s + Math.max(v, 0), 0),
+    owe: values.reduce((s, v) => s + Math.max(-v, 0), 0),
+  };
+}
+
+/**
+ * The same for each day with saved balances, as [day, own, owe]. Counts the accounts in the total now, so a
+ * day can differ from the net worth saved then if something was excluded or removed since.
+ */
+async function splitHistory(env, current, today) {
+  const { results: days } = await env.DB.prepare(
+    `SELECT day, SUM(MAX(value, 0)) AS own, SUM(MAX(-value, 0)) AS owe FROM (
+       SELECT h.day, CASE WHEN a.flipped THEN -h.balance_cents ELSE h.balance_cents END AS value
+       FROM balance_history h JOIN accounts a ON a.id = h.item_id WHERE NOT a.excluded AND upper(a.currency) = ?1
+       UNION ALL SELECT h.day, h.balance_cents FROM balance_history h JOIN manual_entries m ON m.id = h.item_id
+     ) WHERE day < ?2 GROUP BY day ORDER BY day`,
+  ).bind(BASE_CURRENCY, today).all();
+  const owedOn = new Map();
+  if (days.length) {
+    const { results: events } = await env.DB.prepare("SELECT debt_id, day, change_cents FROM debt_events").all();
+    for (const mine of Map.groupBy(events, (e) => e.debt_id).values()) {
+      for (const [day, cents] of debtTrend(mine, days[0].day, today)) owedOn.set(day, (owedOn.get(day) || 0) + cents);
+    }
+  }
+  const { own, owe } = ownAndOwe(current);
+  return [...days.map((d) => [d.day, d.own, d.owe + (owedOn.get(d.day) || 0)]), [today, own, owe]];
 }
 
 const getGoal = (env, id) => env.DB.prepare("SELECT target_cents, day FROM goals WHERE item_id = ?").bind(id).first();
@@ -644,15 +680,19 @@ async function setGoal(request, env, id) {
   return json({ goal: { target_cents: target, day } });
 }
 
-/** One account, manual entry or debt, with the sign it is stored with. A debt comes with its payment plan. */
+/** One account, manual entry or debt, with the sign it is stored with. A debt comes with its payment plan and changes. */
 async function itemHistory(env, id) {
   const { accounts, manual, debts } = await currentTotal(env);
   const today = localDay(env);
   const debt = debts.find((d) => d.id === id);
   if (debt) {
-    const { results } = await env.DB.prepare("SELECT day, change_cents FROM debt_events WHERE debt_id = ?").bind(id).all();
+    const { results } = await env.DB.prepare("SELECT day, kind, change_cents, note FROM debt_events WHERE debt_id = ? ORDER BY id").bind(id).all();
     const { payment_cents, frequency, next_day, month_day, rate } = debt;
-    return { points: debtTrend(results, "", today), debt: { payment_cents, frequency, next_day, month_day, rate } };
+    return {
+      points: debtTrend(results, "", today),
+      debt: { payment_cents, frequency, next_day, month_day, rate },
+      events: results.filter((e) => ["payment", "charge", "set"].includes(e.kind) && e.change_cents),
+    };
   }
   const item = accounts.find((a) => a.id === id) || manual.find((e) => e.id === id);
   if (!item) throw new HttpError(404, "That item no longer exists.");
@@ -689,15 +729,13 @@ async function summary(env) {
   const foreign = accounts.filter((a) => !a.excluded && isForeign(a));
   if (foreign.length) warnings.push(`Left out of the total (not ${BASE_CURRENCY}): ${foreign.map((a) => a.name).join(", ")}`);
 
-  const assets = accounts.reduce((s, a) => s + Math.max(accountValue(a), 0), 0) + manual.reduce((s, m) => s + Math.max(m.amount_cents, 0), 0);
-  const liabilities = accounts.reduce((s, a) => s + Math.min(accountValue(a), 0), 0) + manual.reduce((s, m) => s + Math.min(m.amount_cents, 0), 0)
-    - debts.reduce((s, d) => s + d.owed_cents, 0);
+  const { own, owe } = ownAndOwe({ accounts, manual, debts });
 
   return {
     currency: BASE_CURRENCY,
     total_cents: total,
-    assets_cents: assets,
-    liabilities_cents: liabilities,
+    assets_cents: own,
+    liabilities_cents: -owe || 0,
     change_today_cents: yesterday ? total - yesterday.total_cents : null,
     change_30d_cents: monthAgo ? total - monthAgo.total_cents : null,
     last_sync_ok: lastOk || null,

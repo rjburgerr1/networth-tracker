@@ -4,9 +4,10 @@ import {
 } from "/projection.js";
 
 // `all` is the item's whole history, `points` the part in the chosen range, and `ahead` the projection after
-// it. `shown` is both together, and `selected` is a place in it. `changed` is the projection with a what-if.
-const graph = { item: null, all: [], points: [], ahead: [], changed: [], shown: [], selected: 0, place: null };
-const CLEARED = { all: [], points: [], ahead: [], changed: [], shown: [], selected: 0 };
+// it. `shown` is both together, and `selected` is a place in it. `changed` is the projection with a what-if. `rest` is the place
+// shown when nothing is pointed at. `others` are the items being compared, and `series` is this item and those.
+const graph = { item: null, all: [], points: [], ahead: [], changed: [], shown: [], selected: 0, rest: 0, others: [], series: [], range: [], place: null };
+const CLEARED = { all: [], points: [], ahead: [], changed: [], shown: [], selected: 0, others: [], series: [] };
 const DAY_MS = 86400000;
 
 function svgEl(tag, attrs = {}, ...kids) {
@@ -52,6 +53,7 @@ function showSavedRange() {
 function showRange(range) {
   const [from, to] = rangeDays(range);
   graph.points = pointsIn([from, to]);
+  graph.range = [from, to];
 
   $("graph-presets").replaceChildren(...Object.keys(PRESETS).map((name) => {
     const b = el("button", { type: "button", "aria-pressed": String(name === range), onclick: () => chooseRange(name) }, name);
@@ -67,7 +69,7 @@ function showRange(range) {
     : n > 1 ? ""
     : graph.all.length < 2 ? "Only today is saved so far. The line starts once there is a second day."
     : "Only one balance was saved between these dates.";
-  $("graph-plot").hidden = $("graph-table").hidden = !n;
+  $("graph-plot").hidden = $("graph-table").hidden = $("graph-csv").hidden = !n;
   if (!n) $("graph-value").textContent = $("graph-day").textContent = "";
   showStats();
   showDays();
@@ -88,9 +90,13 @@ $("graph-ahead").addEventListener("change", () => {
 const NO_CHANGE = { monthly: 0, once: 0 };
 const signedShow = (cents) => (cents > 0 ? "+" : "") + graph.item.show(Math.round(cents) || 0);
 
-/** Works out the projections, says what they mean and draws the graph. */
+/** Works out the projections, says what they mean and draws the graph. Comparing takes their place. */
 function showAhead() {
-  const { all, points } = graph;
+  const { all, points, item } = graph;
+  const comparing = graph.others.length > 0;
+  $("graph-ahead-label").hidden = $("graph-plan").hidden = comparing;
+  $("graph-percent-label").hidden = $("graph-series").hidden = !comparing;
+  if (comparing) { showCompared(); return; }
   const today = all[all.length - 1];
   const change = readChange();
   if (change.any && $("graph-ahead").value === "0") $("graph-ahead").value = "12"; // so there is something to see
@@ -103,9 +109,12 @@ function showAhead() {
   graph.ahead = placed(now.points);
   graph.changed = changed ? placed(changed.points) : [];
   graph.shown = [...points, ...graph.ahead];
-  graph.selected = points.length - 1;
+  graph.selected = graph.rest = points.length - 1;
+  graph.series = [];
 
   $("graph-legend").hidden = !graph.changed.length;
+  $("graph-marks-note").textContent = points.some((p) => item.events.has(p.day))
+    ? "Circles mark extra payments, charges and corrections. Point at one for details." : "";
   $("graph-ahead-note").textContent = !months || !points.length ? ""
     : endsToday ? now.note : "Projections start today, so they need a range that ends today.";
   $("graph-goal-note").textContent = goalNote(now.monthly);
@@ -290,22 +299,23 @@ function showStats() {
 
 /** `sign`, `show` and `good` mean the same as for sparkline() in admin.js. */
 async function openGraph({ name, path, sign = 1, show = fmt, good = 1 }) {
-  const item = { path, sign, show, good, debt: null, goal: null };
+  const item = { name, path, sign, show, good, debt: null, goal: null, split: null, events: new Map() };
   Object.assign(graph, CLEARED, { item });
   $("graph-name").textContent = name;
   $("graph-value").textContent = $("graph-day").textContent = "";
   $("graph-note").textContent = "Loading…";
-  $("graph-ahead-note").textContent = $("graph-goal-note").textContent = "";
-  $("graph-legend").hidden = $("graph-plan").hidden = true;
+  for (const id of ["graph-ahead-note", "graph-goal-note", "graph-marks-note"]) $(id).textContent = "";
+  for (const id of ["graph-legend", "graph-plan", "graph-compare", "graph-percent-label", "graph-series", "graph-csv"]) $(id).hidden = true;
+  $("graph-percent").checked = false;
   $("graph-plot").replaceChildren();
   $("graph-stats").replaceChildren();
   $("graph-range").hidden = $("graph-ahead-label").hidden = $("graph-plot").hidden = $("graph-table").hidden = true;
   $("graph-table").open = false;
   $("graph").showModal();
   try {
-    const { points, debt, goal } = await call("GET", path);
+    const { points, debt, goal, split, events } = await call("GET", path);
     if (graph.item !== item) return; // closed, or another graph was opened meanwhile
-    Object.assign(item, { debt, goal });
+    Object.assign(item, { debt, goal, split, events: describeEvents(events || []) });
     graph.all = points.map(([day, cents]) => ({ day, t: Date.parse(day), v: sign * cents || 0 }));
   } catch (e) {
     if (graph.item !== item) return;
@@ -318,9 +328,9 @@ async function openGraph({ name, path, sign = 1, show = fmt, good = 1 }) {
     $(id).max = graph.all[graph.all.length - 1].day;
   }
   $("graph-range").hidden = graph.all.length < 2;
-  $("graph-ahead-label").hidden = $("graph-plan").hidden = false;
   $("graph-ahead").value = savedAhead(); // a what-if may have turned it on for another item
   showPlan();
+  showCompareOptions();
   showSavedRange();
 }
 window.openGraph = openGraph; // for admin.js
@@ -360,10 +370,43 @@ function dayTicks(start, end, count) {
   return ticks.map(label({ month: "short", year: "numeric" }));
 }
 
-function drawGraph() {
-  const { points, ahead, changed, shown, item } = graph;
+/** The axes for amounts from min to max and times from start to end, or null while there is no room to draw. */
+function drawFrame(min, max, start, end, format) {
   const width = $("graph-plot").clientWidth, height = $("graph-plot").clientHeight;
-  if (!points.length || !width || !height) return;
+  if (!width || !height) return null;
+  if (min === max) { const room = Math.max(Math.abs(min) * 0.05, 100); min -= room; max += room; }
+  const { step, ticks } = amountTicks(min, max, Math.max(2, Math.round(height / 80)));
+  const low = ticks[0], high = ticks[ticks.length - 1];
+  const labels = ticks.map(format(step % 100 ? 2 : 0));
+  const left = Math.max(...labels.map((l) => l.length)) * 7.5 + 10, right = width - 10, top = 10, bottom = height - 26;
+  // Placed by date, so missed days leave the right gap.
+  const x = (t) => (end > start ? left + ((t - start) / (end - start)) * (right - left) : (left + right) / 2);
+  const y = (v) => bottom - ((v - low) / (high - low)) * (bottom - top);
+  const axes = [
+    ...ticks.flatMap((v, i) => [
+      svgEl("line", { class: v === 0 ? "zero" : "grid", x1: left, x2: right, y1: y(v), y2: y(v) }),
+      svgEl("text", { x: left - 8, y: y(v) + 4, "text-anchor": "end" }, labels[i]),
+    ]),
+    ...dayTicks(start, end, Math.max(2, Math.floor((right - left) / 90))).map(([t, text]) =>
+      svgEl("text", { x: x(t), y: height - 6, "text-anchor": end === start ? "middle" : x(t) > right - 32 ? "end" : x(t) < left + 32 ? "start" : "middle" }, text)),
+  ];
+  graph.place = { x, y };
+  const path = (list) => list.map(([t, v]) => x(t).toFixed(1) + "," + y(v).toFixed(1)).join(" ");
+  const draw = (...kids) => $("graph-plot").replaceChildren(svgEl("svg", { width, height, "aria-hidden": "true" }, ...axes, ...kids));
+  return { low, high, left, right, top, bottom, x, y, path, draw };
+}
+
+const amountFormat = (dollars) => (digits) => {
+  const f = new Intl.NumberFormat("en-US", {
+    ...(dollars ? { style: "currency", currency: "USD" } : {}), minimumFractionDigits: digits, maximumFractionDigits: digits,
+  });
+  return (v) => f.format(v / 100);
+};
+
+function drawGraph() {
+  if (graph.series.length) { drawCompared(); return; }
+  const { points, ahead, changed, shown, item } = graph;
+  if (!points.length) return;
 
   const drawn = [...shown, ...changed.map((p) => ({ v: p.v }))];
   let min = Math.min(...drawn.map((p) => p.low ?? p.v)), max = Math.max(...drawn.map((p) => p.high ?? p.v));
@@ -373,26 +416,14 @@ function drawGraph() {
     const room = 4 * Math.max(max - min, Math.abs(max) / 4, Math.abs(min) / 4);
     if (Math.max(max, target) - Math.min(min, target) <= room) { min = Math.min(min, target); max = Math.max(max, target); }
   }
-  if (min === max) { const room = Math.max(Math.abs(min) * 0.05, 100); min -= room; max += room; }
-  const { step, ticks } = amountTicks(min, max, Math.max(2, Math.round(height / 80)));
-  const low = ticks[0], high = ticks[ticks.length - 1];
-  const digits = step % 100 ? 2 : 0;
-  const axis = new Intl.NumberFormat("en-US", {
-    ...(item.show === fmt ? { style: "currency", currency: "USD" } : {}), minimumFractionDigits: digits, maximumFractionDigits: digits,
-  });
-  const labels = ticks.map((v) => axis.format(v / 100));
-
-  const left = Math.max(...labels.map((l) => l.length)) * 7.5 + 10, right = width - 10, top = 10, bottom = height - 26;
   const start = shown[0].t, end = shown[shown.length - 1].t;
-  // Placed by date, so missed days leave the right gap.
-  const x = (t) => (end > start ? left + ((t - start) / (end - start)) * (right - left) : (left + right) / 2);
-  const y = (v) => bottom - ((v - low) / (high - low)) * (bottom - top);
-  graph.place = { x, y, top, bottom };
+  const frame = drawFrame(min, max, start, end, amountFormat(item.show === fmt));
+  if (!frame) return;
+  const { low, high, left, right, top, bottom, x, y, path, draw } = frame;
 
   // Both parts are colored by their own change, so a good past with a worrying trend shows as both.
   const color = (list) => { const moved = list[list.length - 1].v - list[0].v; return moved ? cls(item.good * moved) : ""; };
   const line = (list, name) => svgEl("polyline", { class: `line ${name} ${color(list)}`, points: path(list.map((p) => [p.t, p.v])) });
-  const path = (list) => list.map(([t, v]) => x(t).toFixed(1) + "," + y(v).toFixed(1)).join(" ");
   const today = points[points.length - 1], future = [today, ...ahead];
   const goalMarks = () => {
     if (target === undefined) return [];
@@ -406,13 +437,7 @@ function drawGraph() {
     ];
   };
   graph.colors = [color(points), color(future)];
-  $("graph-plot").replaceChildren(svgEl("svg", { width, height, "aria-hidden": "true" },
-    ...ticks.flatMap((v, i) => [
-      svgEl("line", { class: v === 0 ? "zero" : "grid", x1: left, x2: right, y1: y(v), y2: y(v) }),
-      svgEl("text", { x: left - 8, y: y(v) + 4, "text-anchor": "end" }, labels[i]),
-    ]),
-    ...dayTicks(start, end, Math.max(2, Math.floor((right - left) / 90))).map(([t, text]) =>
-      svgEl("text", { x: x(t), y: height - 6, "text-anchor": end === start ? "middle" : x(t) > right - 32 ? "end" : x(t) < left + 32 ? "start" : "middle" }, text)),
+  draw(
     ...(ahead.length ? [
       svgEl("line", { class: "grid", x1: x(today.t), x2: x(today.t), y1: top, y2: bottom }),
       ...(ahead[0].low === undefined ? [] : [svgEl("polygon", { class: "band", points: path([
@@ -422,10 +447,183 @@ function drawGraph() {
     ...(changed.length ? [svgEl("polyline", { class: "line changed", points: path([today, ...changed].map((p) => [p.t, p.v])) })] : []),
     line(points, ""),
     ...goalMarks(),
+    ...points.filter((p) => item.events.has(p.day)).map((p) => svgEl("circle", { class: "mark", cx: x(p.t), cy: y(p.v), r: 4 })),
     svgEl("line", { class: "cursor", y1: top, y2: bottom }),
-    svgEl("circle", { class: "dot", r: 5 })));
+    svgEl("circle", { class: "dot", r: 5 }));
   selectPoint(graph.selected);
 }
+
+/** What happened to a debt on each day, other than automatic payments. */
+function describeEvents(events) {
+  const days = new Map();
+  for (const e of events) {
+    const text = `${EVENT[e.kind]} ${e.kind === "set" ? "by " + signed(e.change_cents) : fmt(Math.abs(e.change_cents))}${e.note ? ` (${e.note})` : ""}`;
+    days.set(e.day, [...(days.get(e.day) || []), text]);
+  }
+  return days;
+}
+
+// Comparing up to three other items. Each keeps its color while others come and go.
+const MAX_OTHERS = 3;
+const SPLIT = "split"; // what you own and what you owe, as two lines
+
+function showCompareOptions() {
+  const { item, others } = graph;
+  const room = MAX_OTHERS - others.length;
+  const free = compareItems.filter((c) => c.path !== item.path && !others.some((o) => o.path === c.path));
+  const split = item.split && !others.some((o) => o.path === SPLIT);
+  $("graph-compare").replaceChildren(
+    el("option", { value: "" }, !others.length ? "Compare with…" : room ? "Add another…" : "Comparing 4 lines"),
+    ...(split ? [el("option", { value: SPLIT, ...(room < 2 ? { disabled: "" } : {}) }, "What you own and owe")] : []),
+    ...free.map((c) => el("option", { value: c.path }, c.name)));
+  $("graph-compare").disabled = !room;
+  // Units of another currency can't share a dollar axis.
+  $("graph-compare").hidden = item.show !== fmt || !(free.length || split || others.length);
+}
+
+function addOther(name, path, points) {
+  const slot = [2, 3, 4].find((n) => !graph.others.some((o) => o.slot === n));
+  const all = points.map(([day, v]) => ({ day, t: Date.parse(day), v: v || 0 }));
+  graph.others = [...graph.others, { name, path, slot, all }]; // a new list, as CLEARED shares its empty one
+}
+
+$("graph-compare").addEventListener("change", async () => {
+  const { item } = graph, path = $("graph-compare").value;
+  if (!item || !path) return;
+  if (path === SPLIT) {
+    addOther("What you own", SPLIT, item.split.map(([day, own]) => [day, own]));
+    addOther("What you owe", SPLIT, item.split.map(([day, , owe]) => [day, owe]));
+  } else {
+    const other = compareItems.find((c) => c.path === path);
+    $("graph-compare").disabled = true;
+    try {
+      const { points } = await call("GET", path);
+      if (graph.item !== item) return;
+      // Debts show as negative, unless this one was opened as an amount owed.
+      const sign = other.debt && item.debt ? item.sign : other.sign;
+      addOther(other.name, path, points.map(([day, cents]) => [day, sign * cents]));
+    } catch (e) {
+      if (graph.item !== item) return;
+      showCompareOptions();
+      showError(e, $("graph-note"));
+      return;
+    }
+  }
+  showCompareOptions();
+  showAhead();
+});
+
+function removeOther(other) {
+  graph.others = graph.others.filter((o) => o !== other);
+  showCompareOptions();
+  showAhead();
+  $("graph-compare").focus();
+}
+$("graph-percent").addEventListener("change", showAhead);
+
+/** Every day saved in any of the series, in order. */
+function daysOf(series) {
+  const days = new Map(series.flatMap((s) => s.points.map((p) => [p.day, { day: p.day, t: p.t }])));
+  return [...days.values()].sort((a, b) => a.t - b.t);
+}
+
+function showCompared() {
+  const { points, item, others, range: [from, to] } = graph;
+  graph.ahead = graph.changed = [];
+  $("graph-goal-note").textContent = $("graph-marks-note").textContent = "";
+  $("graph-legend").hidden = true;
+
+  graph.series = [
+    { name: item.name, slot: 1, points },
+    ...others.map((o) => ({ name: o.name, slot: o.slot, other: o, points: o.all.filter((p) => p.day >= from && p.day <= to) })),
+  ];
+  graph.shown = daysOf(graph.series);
+  graph.selected = graph.rest = graph.shown.length - 1;
+  const percent = $("graph-percent").checked;
+  for (const s of graph.series) {
+    const base = s.points[0]?.v;
+    // In hundredths, like cents. Measured against the size of the start, so paying off a debt goes up.
+    s.percent = (v) => ((v - base) / Math.abs(base)) * 10000;
+    s.line = percent && !base ? [] : s.points.map((p) => [p.t, percent ? s.percent(p.v) : p.v]);
+    s.label = el("b");
+  }
+  $("graph-series").replaceChildren(...graph.series.map((s) => el("li", { class: "s" + s.slot }, s.name, s.label,
+    s.other ? el("button", { type: "button", "aria-label": `Stop comparing ${s.name}`, onclick: () => removeOther(s.other) }, "×") : null)));
+
+  const names = (list) => list.map((s) => s.name).join(", ");
+  const none = graph.series.filter((s) => !s.points.length), zero = graph.series.filter((s) => s.points[0]?.v === 0);
+  $("graph-ahead-note").textContent = !points.length ? "" : [
+    none.length && `Nothing saved in this range: ${names(none)}.`,
+    percent && zero.length && `Started at $0, so there is no % change: ${names(zero)}.`,
+    percent && graph.series.some((s) => s.points[0]?.v < 0) && "For amounts below zero, up means closer to zero.",
+  ].filter(Boolean).join(" ");
+  drawGraph();
+}
+
+function drawCompared() {
+  const { shown, series, points } = graph;
+  if (!points.length) return;
+  const values = series.flatMap((s) => s.line.map(([, v]) => v));
+  if (!values.length) values.push(0);
+  const percents = (digits) => (v) => (v / 100).toLocaleString("en-US", { maximumFractionDigits: digits }) + "%";
+  const frame = drawFrame(Math.min(...values), Math.max(...values), shown[0].t, shown[shown.length - 1].t,
+    $("graph-percent").checked ? percents : amountFormat(true));
+  if (!frame) return;
+  const back = series.toReversed(); // this item last, so it is on top
+  frame.draw(
+    svgEl("line", { class: "cursor", y1: frame.top, y2: frame.bottom }),
+    ...back.map((s) => svgEl("polyline", { class: `line series s${s.slot}`, points: frame.path(s.line) })),
+    ...back.map((s) => svgEl("circle", { class: `dot series s${s.slot}`, r: 4.5 })));
+  selectPoint(graph.selected);
+}
+
+/** Shows every compared item's balance on one day: the latest one saved by then. */
+function selectCompared(i) {
+  const { shown, series, item, place } = graph;
+  graph.selected = i = Math.max(0, Math.min(shown.length - 1, i));
+  const { day, t } = shown[i];
+  const latest = (s) => s.points.findLast((p) => p.t <= t)?.v;
+  const main = latest(series[0]);
+  $("graph-value").textContent = main === undefined ? "–" : item.show(main);
+  $("graph-day").textContent = showDay(day);
+  for (const s of series) {
+    const v = latest(s);
+    const change = $("graph-percent").checked && s.line.length && v !== undefined
+      ? ` (${(s.percent(v) / 10000).toLocaleString(undefined, { style: "percent", maximumFractionDigits: 1, signDisplay: "exceptZero" })})` : "";
+    s.label.textContent = v === undefined ? "–" : fmt(v) + change;
+    const dot = $("graph-plot").querySelector(`.dot.s${s.slot}`), at = s.line.findLast(([time]) => time <= t);
+    if (at) { dot.setAttribute("cx", place.x(at[0])); dot.setAttribute("cy", place.y(at[1])); }
+    dot.setAttribute("visibility", at ? "visible" : "hidden");
+  }
+  moveCursor(t, `${showDay(day)}: ${series.map((s) => `${s.name} ${s.label.textContent}`).join(", ")}`);
+}
+
+function moveCursor(t, text) {
+  const { place, shown, selected } = graph, plot = $("graph-plot");
+  const cursor = plot.querySelector(".cursor");
+  cursor.setAttribute("x1", place.x(t)); cursor.setAttribute("x2", place.x(t));
+  plot.setAttribute("aria-valuemin", 0);
+  plot.setAttribute("aria-valuemax", shown.length - 1);
+  plot.setAttribute("aria-valuenow", selected);
+  plot.setAttribute("aria-valuetext", text);
+}
+
+/** The days in the range as a spreadsheet, with a column for each compared item. */
+function csv() {
+  const { item, points, series } = graph;
+  const columns = series.length ? series : [{ name: item.name, points }];
+  // A name starting with one of these would run as a formula in a spreadsheet.
+  const cell = (text) => `"${(/^[=+\-@\t\r]/.test(text) ? "'" : "") + text.replaceAll('"', '""')}"`;
+  const values = columns.map((s) => new Map(s.points.map((p) => [p.day, (p.v / 100).toFixed(2)])));
+  const rows = [["Date", ...columns.map((s) => cell(s.name))], ...daysOf(columns).map(({ day }) => [day, ...values.map((v) => v.get(day) ?? "")])];
+  return rows.map((row) => row.join(",") + "\r\n").join("");
+}
+$("graph-csv").addEventListener("click", () => {
+  const url = URL.createObjectURL(new Blob(["\ufeff", csv()], { type: "text/csv" })); // the mark makes Excel read UTF-8
+  const name = graph.item.name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "graph";
+  el("a", { href: url, download: `${name}-${graph.range.join("-to-")}.csv` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+});
 
 /** The value at a time between two of the days in `list`. */
 function valueAt(list, t) {
@@ -438,6 +636,7 @@ function valueAt(list, t) {
 
 /** Shows one day's balance, with its change since the start of the graph or, for a projected day, its range. */
 function selectPoint(i) {
+  if (graph.series.length) { selectCompared(i); return; }
   const { points, shown, item, place } = graph;
   graph.selected = i = Math.max(0, Math.min(shown.length - 1, i));
   const p = shown[i], change = p.v - points[0].v;
@@ -448,32 +647,31 @@ function selectPoint(i) {
       + (graph.changed.length ? ` · ≈ ${item.show(valueAt(graph.changed, p.t))} with your change`
         : p.low === undefined ? "" : ` · likely ${item.show(p.low)} to ${item.show(p.high)}`)
     : showDay(p.day) + (i ? ` · ${change > 0 ? "+" : ""}${item.show(change)} since ${showDay(points[0].day)}` : "");
+  const events = (!p.ahead && item.events.get(p.day)) || [];
+  if (events.length) $("graph-day").textContent += " · " + events.join(" · ");
 
-  const plot = $("graph-plot");
-  const cursor = plot.querySelector(".cursor"), dot = plot.querySelector(".dot");
-  cursor.setAttribute("x1", place.x(p.t)); cursor.setAttribute("x2", place.x(p.t));
+  const dot = $("graph-plot").querySelector(".dot");
   dot.setAttribute("class", "dot " + graph.colors[p.ahead ? 1 : 0]);
   dot.setAttribute("cx", place.x(p.t)); dot.setAttribute("cy", place.y(p.v));
-  plot.setAttribute("aria-valuemin", 0);
-  plot.setAttribute("aria-valuemax", shown.length - 1);
-  plot.setAttribute("aria-valuenow", i);
-  plot.setAttribute("aria-valuetext", `${p.ahead ? "Projected for " : ""}${showDay(p.day)}: ${value}`);
+  moveCursor(p.t, [`${p.ahead ? "Projected for " : ""}${showDay(p.day)}: ${value}`, ...events].join(". "));
 }
 
 function selectAt(ev) {
   const { shown, place } = graph;
   if (!shown.length) return;
   const at = ev.clientX - $("graph-plot").getBoundingClientRect().left;
-  let best = 0;
-  shown.forEach((p, i) => { if (Math.abs(place.x(p.t) - at) < Math.abs(place.x(shown[best].t) - at)) best = i; });
-  selectPoint(best);
+  const away = (i) => Math.abs(place.x(shown[i].t) - at);
+  const all = shown.map((_, i) => i);
+  // Marked days win when they are close, or they would be hard to hit on a long graph.
+  const marked = graph.series.length ? [] : all.filter((i) => !shown[i].ahead && graph.item.events.has(shown[i].day) && away(i) <= 5);
+  selectPoint((marked.length ? marked : all).reduce((a, b) => (away(b) < away(a) ? b : a)));
 }
 
 $("graph-plot").addEventListener("pointerdown", selectAt);
 $("graph-plot").addEventListener("pointermove", selectAt);
 // Moving a mouse away goes back to the last saved day; a finger lifting leaves its day showing.
 $("graph-plot").addEventListener("pointerleave", (ev) => {
-  if (ev.pointerType === "mouse" && graph.points.length) selectPoint(graph.points.length - 1);
+  if (ev.pointerType === "mouse" && graph.points.length) selectPoint(graph.rest);
 });
 $("graph-plot").addEventListener("keydown", (ev) => {
   const last = graph.shown.length - 1, i = graph.selected;

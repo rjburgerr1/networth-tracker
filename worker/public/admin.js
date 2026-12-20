@@ -60,12 +60,16 @@ function sparkline(trend, sign = 1, show = fmt, good = 1) {
     svg("circle", { cx: x(end), cy: y(to), r: 2.5 }));
 }
 
+/** Everything the large graph can compare, with signs as in the Accounts tab. Filled in by load(). */
+let compareItems = [];
+const historyPath = (item) => `/api/history/${encodeURIComponent(item.id)}`;
+
 /** A small graph that opens the item's whole history in the large one (see graph.js). */
 function graphButton(item, sign, show, good) {
   const small = sparkline(item.trend, sign, show, good);
   return el("button", {
     type: "button", class: "spark-open", "aria-label": `Open the graph for ${item.name}. ${small.getAttribute("aria-label")}`,
-    onclick: () => openGraph({ name: item.name, path: `/api/history/${encodeURIComponent(item.id)}`, sign, show, good }),
+    onclick: () => openGraph({ name: item.name, path: historyPath(item), sign, show, good }),
   }, small);
 }
 
@@ -128,6 +132,13 @@ async function load() {
   parts.push(sum.last_sync_ok ? "synced " + new Date(sum.last_sync_ok * 1000).toLocaleString() : "not synced yet");
   $("changes").textContent = parts.join(" · ");
   $("warnings").replaceChildren(...sum.warnings.map((w) => el("li", {}, "⚠ " + w)));
+
+  compareItems = [
+    { name: "Net worth", path: "/api/history", sign: 1 },
+    ...s.accounts.filter((a) => !a.foreign).map((a) => ({ name: a.name, path: historyPath(a), sign: a.flipped ? -1 : 1 })),
+    ...s.debts.map((d) => ({ name: d.name, path: historyPath(d), sign: -1, debt: true })),
+    ...s.manual.map((m) => ({ name: m.name, path: historyPath(m), sign: 1 })),
+  ];
 
   const acc = $("accounts");
   acc.replaceChildren();
