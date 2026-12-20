@@ -20,11 +20,21 @@ if (m) {
 }
 const key = localStorage.getItem(KEY);
 
-function change(elId, cents) {
+// Graded colors (optional): the hue follows the size of the change against net worth, from deep red
+// through orange for losses and yellow-green to deep green for gains. 1% in a day, or 5% in 30 days,
+// is the strongest; smaller changes fade on a log scale spanning two powers of ten.
+function gradeHue(v, max) {
+  if (!v || !(max > 0)) return 55;
+  const t = Math.min(1, Math.max(0, 1 + Math.log10(Math.abs(v) / max) / 2));
+  return v > 0 ? 70 + 70 * t : 35 - 35 * t;
+}
+
+function change(elId, cents, max) {
   const e = $(elId);
   if (cents == null) { e.textContent = "–"; e.className = ""; return; }
   e.textContent = (cents > 0 ? "+" : cents < 0 ? "−" : "") + money.format(Math.abs(cents / 100));
   e.className = cents > 0 ? "up" : cents < 0 ? "down" : "";
+  e.style.setProperty("--hue", gradeHue(cents, max));
 }
 
 function drawChart(history) {
@@ -61,8 +71,8 @@ async function refresh() {
     if (!res.ok) throw new Error(String(res.status));
     const s = await res.json();
     $("total").textContent = money.format(s.total_cents / 100);
-    change("today", s.change_today_cents);
-    change("month", s.change_30d_cents);
+    change("today", s.change_today_cents, Math.abs(s.total_cents) * 0.01);
+    change("month", s.change_30d_cents, Math.abs(s.total_cents) * 0.05);
     drawChart(s.history);
     $("warning").hidden = !s.warnings.length;
     $("warning").textContent = s.warnings.length ? "⚠ " + s.warnings[0] + (s.warnings.length > 1 ? ` (+${s.warnings.length - 1} more)` : "") : "";
@@ -141,7 +151,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) { st
 // Per-screen layout: size, rotation and which parts to show. Kept in this browser only, so each
 // screen can be set up for where it hangs. Tap the screen (or press S) to change it.
 const LAYOUT = "nw.layout";
-const DEFAULT_LAYOUT = { scale: 100, rotation: 0, hide: [] };
+const DEFAULT_LAYOUT = { scale: 100, rotation: 0, hide: [], colors: "simple" };
 
 function loadLayout() {
   try { return { ...DEFAULT_LAYOUT, ...JSON.parse(localStorage.getItem(LAYOUT) || "{}") }; }
@@ -161,6 +171,9 @@ function applyLayout() {
   $("scale-value").textContent = scale + "%";
   $("rotation-value").textContent = rot + "°";
   for (const c of document.querySelectorAll("#parts input")) c.checked = !layout.hide.includes(c.value);
+  const colors = layout.colors === "graded" ? "graded" : "simple";
+  root.classList.toggle("graded", colors === "graded");
+  for (const c of document.querySelectorAll("#colors input")) c.checked = c.value === colors;
 }
 
 function saveLayout(changes) {
@@ -194,6 +207,7 @@ $("rotate").addEventListener("click", () => saveLayout({ rotation: ((Number(layo
 $("parts").addEventListener("change", () => {
   saveLayout({ hide: [...document.querySelectorAll("#parts input")].filter((c) => !c.checked).map((c) => c.value) });
 });
+$("colors").addEventListener("change", (e) => saveLayout({ colors: e.target.value }));
 $("settings-reset").addEventListener("click", () => saveLayout({ ...DEFAULT_LAYOUT }));
 $("settings-done").addEventListener("click", closeSettings);
 $("settings").addEventListener("click", (e) => e.stopPropagation());

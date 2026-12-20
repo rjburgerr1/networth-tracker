@@ -8,6 +8,7 @@
 
 import { nextPaymentDay, shiftDay } from "../public/projection.js";
 import { challengeApi, peerApi, pullFriends, saveTransactions, transactionsStart } from "./challenge.js";
+import { plaidApi, plaidStatus, syncPlaid } from "./plaid.js";
 
 const DAY = 86400;
 const SESSION_SECONDS = 30 * DAY;
@@ -38,6 +39,7 @@ export default {
     checkConfig(env);
     ctx.waitUntil(syncSimplefin(env).catch((e) => console.error("scheduled sync", e)));
     ctx.waitUntil(pullFriends(env).catch((e) => console.error("friend feeds", e)));
+    ctx.waitUntil(syncPlaid(env).then(() => snapshot(env)).catch((e) => console.error("plaid sync", e)));
   },
 };
 
@@ -82,6 +84,12 @@ async function api(request, env, url, ctx) {
   const challenge = await challengeApi(request, env, path, method);
   if (challenge) return challenge;
 
+  const plaidResult = await plaidApi(request, env, path, method);
+  if (plaidResult) {
+    if (method !== "GET") await snapshot(env);
+    return plaidResult;
+  }
+
   if (path === "/api/state" && method === "GET") return json(await adminState(env));
   if (path === "/api/history" && method === "GET") return json(await totalHistory(env));
   if (path === "/api/connect" && method === "POST") return connect(request, env);
@@ -90,11 +98,19 @@ async function api(request, env, url, ctx) {
     return json({ ok: true });
   }
   if (path === "/api/sync" && method === "POST") {
-    const last = Number(await getSetting(env, "last_sync_attempt")) || 0;
-    if (now() - last < MIN_MANUAL_SYNC_SECONDS) {
-      throw new HttpError(429, "Synced less than 15 minutes ago. SimpleFIN asks apps to check at most 24 times a day.");
+    const results = [];
+    if (await getAccessUrl(env)) {
+      const last = Number(await getSetting(env, "last_sync_attempt")) || 0;
+      if (now() - last < MIN_MANUAL_SYNC_SECONDS) {
+        throw new HttpError(429, "Synced less than 15 minutes ago. SimpleFIN asks apps to check at most 24 times a day.");
+      }
+      results.push(await syncSimplefin(env));
     }
-    const result = await syncSimplefin(env);
+    const plaid = await syncPlaid(env);
+    if (!plaid.skipped) results.push(plaid);
+    await snapshot(env);
+    if (!results.length) return json({ ok: false, message: "Nothing is connected yet. Connect a bank in the Integrations tab." }, 400);
+    const result = { ok: results.every((r) => r.ok), message: results.map((r) => r.message).join(" ") };
     return json(result, result.ok ? 200 : 502);
   }
 
@@ -391,7 +407,8 @@ export function parseSimplefin(data) {
   const errors = [
     ...(data.errors || []).map(String),
     ...(data.errlist || []).map((e) => (e && (e.msg || e.code)) || String(e)),
-  ].filter(Boolean);
+  // Skip SimpleFIN's warning that the first transaction fetch spans more than 45 days: the data still comes back.
+  ].filter((e) => e && !/exceeds recommended range/i.test(e));
   return { accounts, errors };
 }
 
@@ -733,7 +750,8 @@ async function summary(env) {
   const settings = await allSettings(env);
   const warnings = [];
   const connected = !!settings.access_url || !!env.SIMPLEFIN_ACCESS_URL;
-  if (!connected) warnings.push("SimpleFIN isn't connected.");
+  if (!connected && !settings.plaid_access_token) warnings.push("No bank is connected. Connect one in the Integrations tab.");
+  if (settings.plaid_access_token && settings.plaid_last_error) warnings.push(settings.plaid_last_error);
   if (settings.last_error) warnings.push(settings.last_error);
   for (const e of JSON.parse(settings.last_errors || "[]")) warnings.push(e);
   const lastOk = Number(settings.last_sync_ok) || 0;
@@ -777,6 +795,7 @@ async function adminState(env) {
     summary: await summary(env),
     connected: !!settings.access_url || !!env.SIMPLEFIN_ACCESS_URL,
     connected_via_secret: !settings.access_url && !!env.SIMPLEFIN_ACCESS_URL,
+    plaid: await plaidStatus(env),
     accounts: accounts.map((a) => ({
       id: a.id, name: a.name, org: a.org, currency: a.currency, balance_cents: a.balance_cents,
       balance_date: a.balance_date, excluded: !!a.excluded, flipped: !!a.flipped, foreign: isForeign(a),
@@ -899,8 +918,8 @@ async function decrypt(env, stored, what) {
   }
 }
 
-// For the spending challenge (challenge.js).
+// For the spending challenge (challenge.js) and Plaid (plaid.js).
 export {
   HttpError, json, readJson, now, localDay, encrypt, decrypt, sha256Hex, b64url, unb64url,
-  getSetting, setSetting, accountValue, isForeign, isDay,
+  getSetting, setSetting, accountValue, isForeign, isDay, logSync,
 };

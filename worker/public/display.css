@@ -15,33 +15,38 @@ html.sideways { --vw: 1vh; --vh: 1vw; }
    rotated, so the largest one is used on every side. */
 :root { --safe: max(env(safe-area-inset-top, 0px), env(safe-area-inset-right, 0px),
   env(safe-area-inset-bottom, 0px), env(safe-area-inset-left, 0px)); }
-#scaler { position: absolute; inset: 0; transform: scale(var(--scale, 1)); transform-origin: center; }
+/* Size scales the text and spacing rather than the whole picture, so the layout stays centered and
+   on screen. --u is 1vmin at 100%. */
+:root { --u: calc(1vmin * var(--scale, 1)); }
+#scaler { position: absolute; inset: 0; }
 #stage, #pair { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
   justify-content: center; text-align: center; transition: transform 2s ease; }
-.label { margin: 0; letter-spacing: .3em; font-size: 2.2vmin; color: #a8a29e; }
-.total { margin: 1vmin 0 2vmin; font-size: 16vmin; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
-.changes { display: flex; gap: 8vmin; font-size: 4vmin; font-variant-numeric: tabular-nums; }
+.label { margin: 0; letter-spacing: .3em; font-size: calc(2.2 * var(--u)); color: #a8a29e; }
+.total { margin: calc(1 * var(--u)) 0 calc(2 * var(--u)); font-size: min(calc(16 * var(--u)), calc(16 * var(--vw))); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+.changes { display: flex; gap: calc(8 * var(--u)); font-size: calc(4 * var(--u)); font-variant-numeric: tabular-nums; }
 .changes span { display: flex; flex-direction: column; }
-.changes small { font-size: 1.8vmin; letter-spacing: .2em; color: #a8a29e; text-transform: uppercase; }
+.changes small { font-size: calc(1.8 * var(--u)); letter-spacing: .2em; color: #a8a29e; text-transform: uppercase; }
 .up { color: #4ade80; } .down { color: #f87171; }
-#chart { width: calc(70 * var(--vw)); height: calc(18 * var(--vh)); margin-top: 4vmin; overflow: visible; }
+html.graded .up, html.graded .down { color: hsl(var(--hue, 55) 85% 62%); }
+#chart { width: min(calc(70 * var(--vw) * var(--scale, 1)), calc(92 * var(--vw)));
+  height: min(calc(18 * var(--vh) * var(--scale, 1)), calc(26 * var(--vh))); margin-top: calc(4 * var(--u)); overflow: visible; }
 #chart path.line { fill: none; stroke: #2dd4bf; stroke-width: 3; vector-effect: non-scaling-stroke; }
 #chart path.area { fill: rgba(45, 212, 191, .10); stroke: none; }
 #chart.rise path.line { stroke: #4ade80; } #chart.rise path.area { fill: rgba(74, 222, 128, .10); }
 #chart.fall path.line { stroke: #f87171; } #chart.fall path.area { fill: rgba(248, 113, 113, .10); }
-.warning { color: #fbbf24; font-size: 2vmin; max-width: calc(70 * var(--vw)); margin: 3vmin 0 0; }
-.updated { color: #57534e; font-size: 1.6vmin; margin-top: 2vmin; }
-#pair { font-size: 3vmin; color: #a8a29e; padding: 10vmin; }
-#pair p { margin: 0 0 3vmin; max-width: calc(80 * var(--vw)); }
+.warning { color: #fbbf24; font-size: calc(2 * var(--u)); max-width: calc(70 * var(--vw)); margin: calc(3 * var(--u)) 0 0; }
+.updated { color: #57534e; font-size: calc(1.6 * var(--u)); margin-top: calc(2 * var(--u)); }
+#pair { font-size: calc(3 * var(--u)); color: #a8a29e; padding: calc(10 * var(--u)); }
+#pair p { margin: 0 0 calc(3 * var(--u)); max-width: calc(80 * var(--vw)); }
 #pair b { color: #f5f5f4; }
-#pair .small { font-size: 2vmin; }
-#pair .code { font-size: 18vmin; font-weight: 700; line-height: 1; letter-spacing: .05em; color: #f5f5f4;
+#pair .small { font-size: calc(2 * var(--u)); }
+#pair .code { font-size: calc(18 * var(--u)); font-weight: 700; line-height: 1; letter-spacing: .05em; color: #f5f5f4;
   font-variant-numeric: tabular-nums; }
-#pair button { padding: 2vmin 4vmin; border: 0; border-radius: 2vmin; background: #2dd4bf; color: #000;
+#pair button { padding: calc(2 * var(--u)) calc(4 * var(--u)); border: 0; border-radius: calc(2 * var(--u)); background: #2dd4bf; color: #000;
   font: inherit; font-weight: 600; cursor: pointer; transition: background-color .15s ease, transform .1s ease; }
 #pair button:hover { background: #5eead4; }
 #pair button:active { transform: scale(.97); }
-#pair button:focus-visible { outline: .5vmin solid #f5f5f4; outline-offset: .5vmin; }
+#pair button:focus-visible { outline: calc(.5 * var(--u)) solid #f5f5f4; outline-offset: calc(.5 * var(--u)); }
 .dim { opacity: .55; }
 .off { display: none !important; }
 

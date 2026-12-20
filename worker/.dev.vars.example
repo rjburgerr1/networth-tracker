@@ -5,3 +5,8 @@ APP_SECRET=replace-with-output-of-openssl-rand-base64-32
 # SIMPLEFIN_ACCESS_URL=https://user:pass@beta-bridge.simplefin.org/simplefin
 # Optional: lets two local Workers pair over plain http, for testing the spending challenge.
 # ALLOW_INSECURE_FRIENDS=1
+# Optional: the Plaid test page at /plaid. Keys from dashboard.plaid.com → Developers → Keys.
+# PLAID_ENV is sandbox (made-up banks, the default) or production (real banks); use the secret for that environment.
+# PLAID_CLIENT_ID=
+# PLAID_SECRET=
+# PLAID_ENV=sandbox

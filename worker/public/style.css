@@ -117,6 +117,12 @@ h2 { font-size: 17px; margin: 0 0 8px; }
   #graph { width: 100vw; height: 100dvh; max-height: none; border: 0; border-radius: 0; }
 }
 .pos { color: var(--pos); } .neg { color: var(--neg); }
+/* Graded colors (optional): admin.js sets --hue on each amount from its size. */
+:root { --grade-l: 36%; }
+@media (prefers-color-scheme: dark) { :root { --grade-l: 62%; } }
+html.graded [data-v] { color: hsl(var(--hue, 55) 85% var(--grade-l)); }
+.colors { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.colors select { width: auto; padding: 4px 8px; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
 .row input { flex: 1; min-width: 120px; }
 .row .field { flex: 1 1 140px; color: var(--muted); }
@@ -182,6 +188,12 @@ details > summary .count { color: var(--muted); font-weight: 400; }
 a { color: var(--accent); }
 /* The Challenge tab: your name, the period, one comparison per friend, your spending, then pairing. */
 #challenge h3 { font-size: 16px; margin: 0 0 4px; }
+.integrations .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); flex: none; }
+.integrations .dot.on { background: var(--pos); }
+.integrations .dot.err { background: var(--warn); }
+.integrations .more { flex-basis: 100%; margin: 4px 0 0 18px; align-items: center; }
+.integrations .more input { flex: 1; min-width: 200px; }
+#panel-integrations > .label { margin-top: 16px; }
 #challenge .section, .friend { padding: 14px 0; border-top: 1px solid var(--line); }
 #challenge > :first-child { border-top: 0; padding-top: 4px; }
 .me { margin: 0; } .me b { color: var(--accent); }

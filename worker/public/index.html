@@ -44,12 +44,18 @@
       <button type="button" role="tab" id="tab-debts" aria-controls="panel-debts" aria-selected="false" tabindex="-1">Debts</button>
       <button type="button" role="tab" id="tab-challenge" aria-controls="panel-challenge" aria-selected="false" tabindex="-1">Challenge</button>
       <button type="button" role="tab" id="tab-devices" aria-controls="panel-devices" aria-selected="false" tabindex="-1">Devices</button>
-      <button type="button" role="tab" id="tab-simplefin" aria-controls="panel-simplefin" aria-selected="false" tabindex="-1">SimpleFIN</button>
+      <button type="button" role="tab" id="tab-integrations" aria-controls="panel-integrations" aria-selected="false" tabindex="-1">Integrations</button>
     </div>
 
     <section class="card" id="panel-accounts" role="tabpanel" aria-labelledby="tab-accounts">
       <h2>Accounts</h2>
-      <p class="muted small">Your SimpleFIN accounts, and your debts from the Debts tab. Exclude leaves an account out of the total. Accounts not in USD are left out automatically. The small graphs show up to 90 days, each on its own scale. Select one to open it large.</p>
+      <p class="muted small">Accounts from your integrations, and your debts from the Debts tab. Exclude leaves an account out of the total. Accounts not in USD are left out automatically. The small graphs show up to 90 days, each on its own scale. Select one to open it large.</p>
+      <label class="muted small colors">Colors
+        <select id="color-mode">
+          <option value="simple">Red and green</option>
+          <option value="graded">Graded by size</option>
+        </select>
+      </label>
       <ul id="accounts" class="list"></ul>
     </section>
 
@@ -101,15 +107,30 @@
       </details>
     </section>
 
-    <section class="card" id="panel-simplefin" role="tabpanel" aria-labelledby="tab-simplefin" hidden>
-      <h2>SimpleFIN Connection</h2>
-      <p id="conn-state" class="muted"></p>
-      <p class="small">Get a setup token at <a href="https://beta-bridge.simplefin.org" target="_blank" rel="noopener noreferrer">SimpleFIN Bridge</a>. It works only once. The resulting access URL is stored encrypted on your Worker and never shown again.</p>
-      <textarea id="token" rows="3" placeholder="Paste a setup token" spellcheck="false" autocomplete="off"></textarea>
-      <div class="row">
-        <button type="button" id="connect">Connect</button>
-        <button type="button" id="disconnect" class="danger">Forget Connection</button>
-      </div>
+    <section class="card" id="panel-integrations" role="tabpanel" aria-labelledby="tab-integrations" hidden>
+      <h2>Integrations</h2>
+      <ul class="list integrations">
+        <li>
+          <span class="dot" id="sf-dot"></span>
+          <span class="name">SimpleFIN Bridge<small id="conn-state"></small></span>
+          <button type="button" id="sf-open" aria-controls="sf-form" aria-expanded="false">Connect</button>
+          <button type="button" id="disconnect" class="danger">Disconnect</button>
+          <form id="sf-form" class="row more" hidden>
+            <input id="token" placeholder="Paste a setup token" aria-label="SimpleFIN setup token" spellcheck="false" autocomplete="off" required>
+            <button type="submit" id="connect">Connect</button>
+            <small class="muted">Get one at <a href="https://beta-bridge.simplefin.org" target="_blank" rel="noopener noreferrer">SimpleFIN Bridge</a>. Each token works once.</small>
+          </form>
+        </li>
+        <li>
+          <span class="dot" id="plaid-dot"></span>
+          <span class="name">Plaid<small id="plaid-state"></small></span>
+          <a id="plaid-connect" class="button" href="/plaid?connect=1" hidden>Connect</a>
+          <button type="button" id="plaid-sync" class="secondary" hidden>Sync</button>
+          <button type="button" id="plaid-disconnect" class="danger" hidden>Disconnect</button>
+        </li>
+      </ul>
+      <p class="label">On Your Computer</p>
+      <ul id="scripts" class="list integrations"></ul>
       <details>
         <summary class="small">Recent Syncs</summary>
         <ul id="log" class="list small"></ul>

@@ -4,3 +4,8 @@
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
   Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+# The Plaid test page also loads Plaid Link, which runs in a frame from cdn.plaid.com.
+/plaid
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://cdn.plaid.com/link/v2/stable/link-initialize.js 'sha256-g5a3SrOYIecCloZ8S7M4xdT1pbYi6e7mjHrmwphRxfE='; frame-src https://cdn.plaid.com/; style-src 'self'; img-src 'self' data:; connect-src 'self' https://sandbox.plaid.com/ https://production.plaid.com/; base-uri 'none'; form-action 'self'; frame-ancestors 'none'

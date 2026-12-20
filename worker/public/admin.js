@@ -6,6 +6,31 @@ const fmt = (cents) => money.format(cents / 100);
 const signed = (cents) => (cents > 0 ? "+" : "") + fmt(cents);
 const cls = (n) => (n < 0 ? "neg" : "pos");
 
+// Optional graded colors: instead of plain red and green, the hue follows the size of the amount,
+// from deep red (big losses or debts) through orange, then yellow-green to deep green (big gains).
+// Sizes compare on a log scale spanning two powers of ten, so small amounts still show a shade.
+const COLORS_KEY = "nw.colors";
+function gradeHue(v, max) {
+  if (!v || !(max > 0)) return 55; // yellow: nothing either way
+  const t = Math.min(1, Math.max(0, 1 + Math.log10(Math.abs(v) / max) / 2));
+  return v > 0 ? 70 + 70 * t : 35 - 35 * t;
+}
+/** Sets the hue on amounts marked with data-v: list items against the largest in their list, others against data-max. */
+function applyGrades() {
+  for (const list of document.querySelectorAll("ul.list")) {
+    const amts = [...list.children].map((li) => li.querySelector(":scope > .amt[data-v]")).filter(Boolean);
+    const max = Math.max(0, ...amts.map((e) => Math.abs(Number(e.dataset.v))));
+    for (const e of amts) e.style.setProperty("--hue", gradeHue(Number(e.dataset.v), max));
+  }
+  for (const e of document.querySelectorAll("[data-v][data-max]")) e.style.setProperty("--hue", gradeHue(Number(e.dataset.v), Number(e.dataset.max)));
+}
+function setColors(mode) {
+  document.documentElement.classList.toggle("graded", mode === "graded");
+  if ($("color-mode")) $("color-mode").value = mode === "graded" ? "graded" : "simple";
+}
+setColors(localStorage.getItem(COLORS_KEY));
+$("color-mode")?.addEventListener("change", (e) => { localStorage.setItem(COLORS_KEY, e.target.value); setColors(e.target.value); });
+
 async function call(method, path, body) {
   const res = await fetch(path, {
     method,
@@ -101,7 +126,8 @@ function openTab(tab) {
 }
 
 function tabFromAddress() {
-  showTab(tabs.find((t) => "#" + t.id.slice(4) === location.hash) || tabs[0]);
+  const hash = location.hash === "#simplefin" ? "#integrations" : location.hash; // its old name
+  showTab(tabs.find((t) => "#" + t.id.slice(4) === hash) || tabs[0]);
 }
 
 tabs.forEach((tab, i) => {
@@ -127,9 +153,10 @@ async function load() {
   $("total").textContent = fmt(sum.total_cents);
   $("total").className = "total " + cls(sum.total_cents);
   const parts = [];
-  const delta = (label, cents) => [label + " ", el("span", { class: cents > 0 ? "pos" : cents < 0 ? "neg" : "" }, signed(cents))];
-  if (sum.change_today_cents != null) parts.push(delta("Today", sum.change_today_cents));
-  if (sum.change_30d_cents != null) parts.push(delta("30 Days", sum.change_30d_cents));
+  // Graded colors measure a change against net worth: 1% in a day, or 5% in 30 days, is the strongest.
+  const delta = (label, cents, share) => [label + " ", el("span", { class: cents > 0 ? "pos" : cents < 0 ? "neg" : "", "data-v": cents, "data-max": Math.abs(sum.total_cents) * share }, signed(cents))];
+  if (sum.change_today_cents != null) parts.push(delta("Today", sum.change_today_cents, 0.01));
+  if (sum.change_30d_cents != null) parts.push(delta("30 Days", sum.change_30d_cents, 0.05));
   parts.push([sum.last_sync_ok ? "synced " + new Date(sum.last_sync_ok * 1000).toLocaleString() : "not synced yet"]);
   $("changes").replaceChildren(...parts.flatMap((p, i) => (i ? [" · ", ...p] : p)));
   $("warnings").replaceChildren(...sum.warnings.map((w) => el("li", {}, "⚠ " + w)));
@@ -143,14 +170,14 @@ async function load() {
 
   const acc = $("accounts");
   acc.replaceChildren();
-  if (!s.accounts.length && !s.debts.length) acc.append(el("li", { class: "muted" }, "No accounts yet. Connect your bank in the SimpleFIN tab."));
+  if (!s.accounts.length && !s.debts.length) acc.append(el("li", { class: "muted" }, "No accounts yet. Connect your bank in the Integrations tab."));
   for (const a of s.accounts) {
     const v = a.flipped ? -a.balance_cents : a.balance_cents;
     const notes = [a.org, a.foreign ? a.currency + " (left out)" : "", a.balance_date ? "as of " + new Date(a.balance_date * 1000).toLocaleDateString() : ""].filter(Boolean).join(" · ");
     acc.append(el("li", { class: a.excluded || a.foreign ? "off" : "" },
       el("span", { class: "name" }, a.name, el("small", {}, notes)),
       graphButton(a, a.flipped && !a.foreign ? -1 : 1, a.foreign ? units : fmt),
-      el("span", { class: "amt " + cls(v) }, a.foreign ? units(a.balance_cents) : fmt(v)),
+      el("span", { class: "amt " + cls(v), ...(a.foreign ? {} : { "data-v": v }) }, a.foreign ? units(a.balance_cents) : fmt(v)),
       el("button", { type: "button", onclick: () => guarded(async () => { await call("PATCH", `/api/accounts/${encodeURIComponent(a.id)}`, { excluded: !a.excluded }); load(); }) }, a.excluded ? "Include" : "Exclude"),
     ));
   }
@@ -158,7 +185,7 @@ async function load() {
     acc.append(el("li", {},
       el("span", { class: "name" }, d.name, el("small", {}, "Debt · " + debtSchedule(d))),
       graphButton(d, -1),
-      el("span", { class: "amt " + cls(-d.owed_cents) }, fmt(d.owed_cents ? -d.owed_cents : 0)),
+      el("span", { class: "amt " + cls(-d.owed_cents), "data-v": -d.owed_cents }, fmt(d.owed_cents ? -d.owed_cents : 0)),
       el("button", { type: "button", onclick: () => { openTab($("tab-debts")); $("tab-debts").focus(); } }, "Manage"),
     ));
   }
@@ -169,7 +196,7 @@ async function load() {
     man.append(el("li", {},
       el("span", { class: "name" }, m.name),
       graphButton(m),
-      el("span", { class: "amt " + cls(m.amount_cents) }, fmt(m.amount_cents)),
+      el("span", { class: "amt " + cls(m.amount_cents), "data-v": m.amount_cents }, fmt(m.amount_cents)),
       el("button", { type: "button", onclick: () => guarded(async () => {
         const amount = prompt(`New amount for "${m.name}"`, (m.amount_cents / 100).toFixed(2));
         if (amount == null) return;
@@ -183,6 +210,7 @@ async function load() {
   }
 
   renderDebts(s);
+  applyGrades();
 
   const keys = $("keys");
   keys.replaceChildren();
@@ -197,15 +225,60 @@ async function load() {
   }
   $("keys-empty").hidden = s.keys.length > 0;
 
-  $("conn-state").textContent = s.connected
-    ? (s.connected_via_secret ? "Connected through the SIMPLEFIN_ACCESS_URL secret." : "Connected. The access URL is stored encrypted on your Worker.")
-    : "Not connected.";
-  $("disconnect").hidden = !s.connected || s.connected_via_secret;
-  $("sync").disabled = !s.connected;
+  $("sync").disabled = !s.connected && !s.plaid.connected;
+  renderSimplefin(s);
+  renderPlaid(s.plaid);
+  renderScripts(s.manual);
 
   $("log").replaceChildren(...s.log.map((l) =>
     el("li", {}, el("span", { class: "name" }, (l.ok ? "✓ " : "✗ ") + l.message, el("small", {}, new Date(l.at * 1000).toLocaleString())))));
   document.dispatchEvent(new Event("nw:loaded"));
+}
+
+const when = (t) => new Date(t * 1000).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
+function renderSimplefin(s) {
+  $("sf-dot").className = "dot" + (s.connected ? " on" : "");
+  $("conn-state").textContent = !s.connected ? "Not connected"
+    : (s.summary.last_sync_ok ? "Synced " + when(s.summary.last_sync_ok) : "Connected") + (s.connected_via_secret ? " · from a secret" : "");
+  $("sf-open").hidden = s.connected;
+  $("disconnect").hidden = !s.connected || s.connected_via_secret;
+  if (s.connected) showSimplefinForm(false);
+}
+
+function showSimplefinForm(open) {
+  $("sf-form").hidden = !open;
+  $("sf-open").setAttribute("aria-expanded", String(open));
+  $("sf-open").textContent = open ? "Cancel" : "Connect";
+  $("sf-open").className = open ? "secondary" : "";
+}
+
+function renderPlaid(p) {
+  const sandbox = p.env === "sandbox" ? " · Sandbox" : "";
+  $("plaid-dot").className = "dot" + (p.error ? " err" : p.connected ? " on" : "");
+  $("plaid-state").textContent = p.error
+    || (!p.configured ? "Add PLAID_CLIENT_ID and PLAID_SECRET to set up"
+    : p.connected ? `${p.institution}${p.last_sync ? " · synced " + when(p.last_sync) : ""}${sandbox}`
+    : "Not connected" + (sandbox && sandbox + ": test login user_good / pass_good"));
+  $("plaid-connect").hidden = !p.configured || !!p.error || p.connected;
+  $("plaid-sync").hidden = $("plaid-disconnect").hidden = !p.connected;
+}
+
+// The local scripts save manual entries with these names.
+const SCRIPTS = [
+  { entry: "Nelnet student loans", name: "Nelnet", file: "nelnet_login.py" },
+  { entry: "IRS balance", name: "IRS", file: "irs_balance.py" },
+];
+
+function renderScripts(manual) {
+  $("scripts").replaceChildren(...SCRIPTS.map((sc) => {
+    const m = manual.find((e) => e.name.toLowerCase() === sc.entry.toLowerCase());
+    return el("li", {},
+      el("span", { class: "dot" + (m ? " on" : "") }),
+      el("span", { class: "name" }, sc.name, el("small", {}, el("code", {}, "scripts/" + sc.file), m ? "" : " · not run yet")),
+      m ? el("span", { class: "amt " + cls(m.amount_cents) }, fmt(m.amount_cents)) : null,
+    );
+  }));
 }
 
 const FREQUENCY = { weekly: "every week", biweekly: "every 2 weeks", monthly: "every month" };
@@ -279,7 +352,7 @@ function renderDebts(s) {
       el("ul", { class: "list" }, ...d.events.map((e) => el("li", {},
         el("span", { class: "name" }, EVENT[e.kind] || e.kind, el("small", {}, showDay(e.day) + (e.note ? " · " + e.note : ""))),
         // Owing more is bad news, so the color is the opposite of the sign.
-        el("span", { class: "amt " + cls(-e.change_cents) }, e.kind === "start" ? fmt(e.change_cents) : signed(e.change_cents)),
+        el("span", { class: "amt " + cls(-e.change_cents), "data-v": -e.change_cents }, e.kind === "start" ? fmt(e.change_cents) : signed(e.change_cents)),
         e.can_undo ? el("button", { type: "button", onclick: () => guarded(async () => {
           if (!confirm(`Undo "${EVENT[e.kind]}" of ${signed(e.change_cents)}?`)) return;
           await call("DELETE", `/api/debts/${d.id}/events/${e.id}`); await load();
@@ -288,7 +361,7 @@ function renderDebts(s) {
     return el("li", {},
       el("span", { class: "name" }, d.name, el("small", {}, debtSchedule(d))),
       graphButton(d, 1, fmt, -1), // owing more is bad news
-      el("span", { class: "amt " + cls(-d.owed_cents) }, fmt(d.owed_cents)),
+      el("span", { class: "amt " + cls(-d.owed_cents), "data-v": -d.owed_cents }, fmt(d.owed_cents)),
       el("button", { type: "button", onclick: toggle(change, edit) }, "Record Change"),
       el("button", { type: "button", onclick: toggle(edit, change) }, "Edit"),
       el("button", { type: "button", onclick: () => guarded(async () => {
@@ -400,19 +473,37 @@ $("key-form").addEventListener("submit", (ev) => {
   });
 });
 
-$("connect").addEventListener("click", () => guarded(async () => {
-  const token = $("token").value.trim();
-  if (!token) return;
-  $("connect").disabled = true;
-  try {
-    const r = await call("POST", "/api/connect", { token });
-    $("token").value = "";
-    status(r.ok ? "" : r.message);
-  } finally { $("connect").disabled = false; await load(); }
+$("sf-open").addEventListener("click", () => {
+  showSimplefinForm($("sf-form").hidden);
+  if (!$("sf-form").hidden) $("token").focus();
+});
+
+$("sf-form").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  guarded(async () => {
+    const token = $("token").value.trim();
+    if (!token) return;
+    $("connect").disabled = true;
+    try {
+      const r = await call("POST", "/api/connect", { token });
+      $("token").value = "";
+      status(r.ok ? "" : r.message);
+    } finally { $("connect").disabled = false; await load(); }
+  });
+});
+
+$("plaid-sync").addEventListener("click", () => guarded(async () => {
+  $("plaid-sync").disabled = true;
+  try { const r = await call("POST", "/api/plaid/sync"); status(r.ok ? "" : r.message); } finally { $("plaid-sync").disabled = false; await load(); }
+}));
+
+$("plaid-disconnect").addEventListener("click", () => guarded(async () => {
+  if (!confirm("Disconnect Plaid? Its accounts and their history are removed from your net worth.")) return;
+  await call("DELETE", "/api/plaid"); load();
 }));
 
 $("disconnect").addEventListener("click", () => guarded(async () => {
-  if (!confirm("Forget the SimpleFIN connection? Accounts and history are kept. Also revoke it in SimpleFIN Bridge.")) return;
+  if (!confirm("Disconnect SimpleFIN? Accounts and history are kept. Also revoke it in SimpleFIN Bridge.")) return;
   await call("DELETE", "/api/connect"); load();
 }));
 

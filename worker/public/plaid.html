@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Net Worth · Plaid</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+  <section class="card">
+    <h1>Plaid</h1>
+    <p class="muted small">A test: connects one bank through Plaid and adds its accounts to your net worth.
+      Sign in on the <a href="/">admin page</a> first.</p>
+    <p id="sandbox-help" class="muted small" hidden>Sandbox: the banks are made up. In Plaid Link, pick any bank and
+      sign in with <code>user_good</code> / <code>pass_good</code>.</p>
+    <p id="production-help" class="muted small" hidden>Production: this connects a real bank. Its balances are saved on
+      this Worker, and the connection is stored encrypted.</p>
+    <p id="state" class="muted">Checking…</p>
+    <div class="row">
+      <button type="button" id="link" hidden>Connect with Plaid Link</button>
+      <button type="button" id="quick" class="secondary" hidden>Connect a test bank without Link</button>
+      <button type="button" id="sync" class="secondary" hidden>Sync Plaid</button>
+      <button type="button" id="disconnect" class="secondary" hidden>Disconnect</button>
+    </div>
+    <p id="status" class="status"></p>
+  </section>
+</main>
+<script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
+<script src="/plaid-poc.js"></script>
+</body>
+</html>
