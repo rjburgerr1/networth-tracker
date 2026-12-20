@@ -197,10 +197,24 @@ $("parts").addEventListener("change", () => {
 $("settings-reset").addEventListener("click", () => saveLayout({ ...DEFAULT_LAYOUT }));
 $("settings-done").addEventListener("click", closeSettings);
 $("settings").addEventListener("click", (e) => e.stopPropagation());
+let gearTimer = 0;
+function showGear(ms) {
+  $("settings-open").classList.add("show");
+  document.documentElement.classList.add("gear-on");
+  clearTimeout(gearTimer);
+  gearTimer = setTimeout(() => {
+    $("settings-open").classList.remove("show");
+    document.documentElement.classList.remove("gear-on");
+  }, ms);
+}
+$("settings-open").addEventListener("click", openSettings);
+document.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse") showGear(4000); });
+// A tap anywhere opens the panel; the button is there so people can see that it exists.
 document.addEventListener("click", (e) => {
   if (e.target.closest("button")) return; // e.g. "Get a New Code"
   if ($("settings").hidden) openSettings(); else closeSettings();
 });
+showGear(20000);
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") closeSettings();
   else if ((e.key === "s" || e.key === "S") && $("settings").hidden) openSettings();

@@ -65,3 +65,17 @@ html.setting { cursor: auto; }
 #settings #settings-done:hover { background: #5eead4; }
 #settings .quiet { background: transparent; }
 @media (max-width: 30rem) { #settings .checks { grid-template-columns: 1fr; } }
+
+/* Settings button: shown for a while after the page loads and whenever the screen is touched
+   or the mouse moves, then fades so it doesn't sit on the wall. */
+.gear { position: absolute; right: 1.25rem; bottom: 1.25rem; z-index: 5; display: inline-flex; align-items: center;
+  gap: .6rem; min-height: 3.25rem; padding: 0 1.1rem; border: 1px solid #44403c; border-radius: 999px;
+  background: rgba(28, 25, 23, .85); color: #e7e5e4; font: inherit; font-size: 1rem; cursor: pointer;
+  opacity: 0; pointer-events: none; transition: opacity .6s ease, background-color .15s ease; }
+.gear.show { opacity: 1; pointer-events: auto; }
+.gear:hover { background: #292524; }
+.gear:focus-visible { outline: 2px solid #2dd4bf; outline-offset: 2px; }
+.gear svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round; }
+html.setting .gear { opacity: 0; pointer-events: none; }
+html.gear-on { cursor: auto; }
