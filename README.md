@@ -71,6 +71,20 @@ SimpleFIN doesn't cover Nelnet's federal loan site, so `scripts/nelnet_login.py`
 
 It **accepts Nelnet's [federal notice and terms](https://nelnet.studentaid.gov/account/agreements) for you**, so read them first. Nothing is saved if the loan groups don't add up to Nelnet's total, or if the total moved by more than 20% and $1,000 (`--force` accepts that). Keep the entry's name, or the next run adds a second one.
 
+## IRS balance
+
+`scripts/irs_balance.py` saves what you owe the IRS as a manual entry named **IRS balance**. It also runs on your computer and needs Chrome, uv, and your Worker's address and admin password in `.env` (the Nelnet lines can stay empty).
+
+1. Run `uv run --script scripts/irs_balance.py` whenever you want a fresh balance, such as after a payment.
+2. The script signs in to Login.gov with the `IRS_EMAIL` and `IRS_PASSWORD` from `.env`, and you do the security code. Leave both empty to sign in yourself. That login can open other government accounts too, so only keep it in `.env` on a computer only you use.
+3. The first time, pick the total you owe from the dollar amounts on the page. Later runs use the amount with the same label.
+
+`--pick` lets you choose the amount again.
+
+ID.me won't work here, because it blocks browsers controlled by a script. If that's what you use for the IRS, set up Login.gov on the [IRS sign-in page](https://sa.www4.irs.gov/ola/) first.
+
+As with Nelnet, a change of more than 20% and $1,000 needs `--force`. Keep the entry's name, or the next run adds a second one. The IRS adds interest and penalties over time, so the saved number slowly falls behind until you run it again.
+
 ## Put it on a wall monitor
 
 Pair the screen. There is no key to copy:

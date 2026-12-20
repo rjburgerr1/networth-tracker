@@ -23,12 +23,9 @@ page layout, with every digit hidden, then goes to data/nelnet-layout.txt.
 Use --force to accept an unusually large change.
 """
 
-import json
 import re
 import sys
 import time
-import urllib.error
-import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -37,6 +34,8 @@ from selenium import webdriver
 from selenium.common.exceptions import WebDriverException
 from selenium.webdriver.common.by import By
 
+from networth_worker import Refused, Worker, dollars, pause
+
 ROOT = Path(__file__).resolve().parent.parent
 SITE = "https://nelnet.studentaid.gov"
 AUTH = "https://auth.nelnet.studentaid.gov"  # where the login form is
@@ -44,8 +43,6 @@ LOG_IN, LOANS = "/account/login", "/loan-details"
 SIGNED_OUT = ("", "/welcome", LOG_IN, "/account/agreements")
 FORM_SECONDS, CODE_SECONDS, SETTLE_SECONDS = 90, 300, 5
 ENTRY = "Nelnet student loans"
-# A change bigger than both of these needs --force.
-JUMP_FRACTION, JUMP_CENTS = 0.20, 1_000_00
 AMOUNT = re.compile(r"^\$(\d{1,3}(,\d{3})*|\d+)\.\d{2}$")
 LAYOUT_FILE = ROOT / "data" / "nelnet-layout.txt"
 DETAILS = re.compile(r"loan|group|balance|detail", re.I)
@@ -193,18 +190,10 @@ def read_balances(driver) -> dict | None:
     return None
 
 
-class Refused(Exception):
-    """Nothing was saved; the message says why."""
-
-
 def to_cents(text: str) -> int:
     if not AMOUNT.match(text):
         raise Refused("Nelnet showed a balance in a form this script doesn't know.")
     return int(re.sub(r"\D", "", text))
-
-
-def dollars(cents: int) -> str:
-    return f"${cents / 100:,.2f}"
 
 
 def total_owed(balances: dict) -> int:
@@ -215,65 +204,6 @@ def total_owed(balances: dict) -> int:
     if to_cents(balances["current"]) not in (sum(outstanding), sum(principal)):
         raise Refused("The loan groups don't add up to Nelnet's total.")
     return sum(outstanding)
-
-
-class Worker:
-    """The few admin calls this needs."""
-
-    def __init__(self, url: str, password: str):
-        parts = urlsplit(url.strip().rstrip("/"))
-        local = parts.hostname in ("localhost", "127.0.0.1")
-        if not parts.hostname or "<" in url or not (parts.scheme == "https" or (parts.scheme == "http" and local)):
-            raise Refused("NETWORTH_URL in .env should look like https://networth.you.workers.dev")
-        self.base, self.cookie = f"{parts.scheme}://{parts.netloc}", ""
-        self.call("POST", "/api/login", {"password": password})
-
-    def call(self, method: str, path: str, body: dict | None = None) -> dict:
-        request = urllib.request.Request(self.base + path, method=method, data=json.dumps(body).encode() if body else None,
-                                         headers={"Content-Type": "application/json", "User-Agent": "networth-nelnet-script",
-                                                  **({"Cookie": self.cookie} if self.cookie else {})})
-        try:
-            with urllib.request.urlopen(request, timeout=30) as response:
-                if cookie := response.headers.get("Set-Cookie"):
-                    self.cookie = cookie.split(";")[0]
-                return json.load(response)
-        except urllib.error.HTTPError as e:
-            try:
-                why = json.load(e)["error"]
-            except (ValueError, KeyError, TypeError):
-                why = f"HTTP {e.code}"
-            raise Refused(f"Your net worth Worker said: {why}") from None
-        except (urllib.error.URLError, TimeoutError, ValueError):
-            raise Refused(f"Couldn't reach your net worth Worker at {self.base}") from None
-
-    def save(self, owed: int, force: bool) -> str:
-        """Create or update the entry. Returns what happened, for printing."""
-        entries = self.call("GET", "/api/state")["manual"]
-        mine = [m for m in entries if m["name"] == ENTRY]
-        if len(mine) > 1:
-            raise Refused(f"There are {len(mine)} entries named {ENTRY!r}. Delete the extras on the admin page.")
-        body = {"name": ENTRY, "amount": f"{-owed / 100:.2f}"}
-        if not mine:
-            similar = [m["name"] for m in entries if re.search(r"nelnet|student", m["name"], re.I)]
-            if similar and not force:
-                raise Refused(f"You already have {similar[0]!r}, so this could count the loans twice. Delete it on the "
-                              f"admin page, or rename it {ENTRY!r}. If it's a different loan, use --force.")
-            self.call("POST", "/api/manual", body)
-            return "added"
-        old = -mine[0]["amount_cents"]
-        if old == owed:
-            return "no change"
-        if not force and abs(owed - old) > max(abs(old) * JUMP_FRACTION, JUMP_CENTS):
-            raise Refused(f"The total went from {dollars(old)} to {dollars(owed)}. If that's right, run this again with --force.")
-        self.call("PATCH", f"/api/manual/{mine[0]['id']}", body)
-        return f"was {dollars(old)}"
-
-
-def pause(message: str) -> None:
-    try:
-        input(message)
-    except EOFError:
-        pass
 
 
 def main() -> int:
@@ -328,7 +258,7 @@ def main() -> int:
             pass
     try:
         owed = total_owed(balances)
-        result = worker.save(owed, force="--force" in sys.argv[1:])
+        result = worker.save(ENTRY, owed, similar=r"nelnet|student", force="--force" in sys.argv[1:])
     except Refused as e:
         print(f"Nothing saved. {e}")
         return 1
