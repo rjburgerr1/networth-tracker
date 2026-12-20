@@ -58,9 +58,17 @@ npx wrangler d1 create networth         # prints a database_id
    ```
    It prints your address, like `https://networth.<you>.workers.dev`.
 4. Open that address, sign in, and in the **SimpleFIN** tab paste a **setup token** from SimpleFIN Bridge. The first sync runs right away.
-5. Add any manual debits and credits in the **Manual** tab.
+5. Add any manual debits and credits in the **Manual** tab, and debts you pay on a schedule in the **Debts** tab.
 
 To update later: `git pull` and `npm run deploy` again (new database changes are applied automatically).
+
+## Debts with automatic payments
+
+For a debt SimpleFIN can't see, such as an IRS payment plan, open the **Debts** tab and enter what you owe, your automatic payment, how often you pay (weekly, every 2 weeks or monthly) and the next payment date. Each payment comes off the balance on its date, and stops at zero.
+
+**Record change** is for anything outside the schedule: an extra payment, an added charge, or the exact balance from your latest statement. **History** lists every change, and recent ones can be undone (for example a payment that didn't go through).
+
+This only tracks payments; it never makes them. Interest isn't calculated, so set the exact balance now and then. Do that after your latest payment shows up in the lender's balance, or that payment won't be counted.
 
 ## Student loans (Nelnet)
 
@@ -73,7 +81,7 @@ It **accepts Nelnet's [federal notice and terms](https://nelnet.studentaid.gov/a
 
 ## IRS balance
 
-`scripts/irs_balance.py` saves what you owe the IRS as a manual entry named **IRS balance**. It also runs on your computer and needs Chrome, uv, and your Worker's address and admin password in `.env` (the Nelnet lines can stay empty).
+`scripts/irs_balance.py` saves what you owe the IRS as a manual entry named **IRS balance**. If you have a debt with that name in the **Debts** tab, it corrects that balance instead and keeps your payment schedule. It also runs on your computer and needs Chrome, uv, and your Worker's address and admin password in `.env` (the Nelnet lines can stay empty).
 
 1. Run `uv run --script scripts/irs_balance.py` whenever you want a fresh balance, such as after a payment.
 2. The script signs in to Login.gov with the `IRS_EMAIL` and `IRS_PASSWORD` from `.env`, and you do the security code. Leave both empty to sign in yourself. That login can open other government accounts too, so only keep it in `.env` on a computer only you use.

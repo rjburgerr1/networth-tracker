@@ -26,7 +26,7 @@ h2 { font-size: 17px; margin: 0 0 8px; }
         border: 1px solid var(--line); border-radius: 14px; }
 .tabs button { flex: 1; min-width: 0; padding: 10px 4px; background: transparent; color: var(--muted); }
 .tabs button[aria-selected="true"] { background: var(--bg); color: var(--accent); }
-@media (max-width: 420px) { .tabs button { font-size: 14px; } }
+@media (max-width: 420px) { .tabs { gap: 0; } .tabs button { flex: 1 1 auto; padding: 10px 2px; font-size: 13px; } }
 .muted { color: var(--muted); }
 .small { font-size: 14px; }
 .status { color: var(--neg); font-size: 14px; }
@@ -41,7 +41,11 @@ h2 { font-size: 17px; margin: 0 0 8px; }
 .pos { color: var(--pos); } .neg { color: var(--neg); }
 .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
 .row input { flex: 1; min-width: 120px; }
-input, textarea { width: 100%; padding: 10px; border-radius: 10px; border: 1px solid var(--line);
+.row .field { flex: 1 1 140px; color: var(--muted); }
+.row .field > * { display: block; margin-top: 4px; min-width: 0; font-size: 16px; }
+.row > button[type="submit"] { align-self: flex-end; }
+.list .wide { flex-basis: 100%; }
+input, textarea, select { width: 100%; padding: 10px; border-radius: 10px; border: 1px solid var(--line);
        background: var(--bg); color: var(--text); font: inherit; }
 #login-form { display: flex; gap: 8px; }
 #login-form button { white-space: nowrap; }

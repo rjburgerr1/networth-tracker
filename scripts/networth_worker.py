@@ -57,13 +57,24 @@ class Worker:
     def save(self, name: str, owed: int, similar: str, force: bool) -> str:
         """Create or update the debt called `name`. Returns what happened, for printing.
         `similar` is a pattern for other entries that might be the same debt."""
-        entries = self.call("GET", "/api/state")["manual"]
+        state = self.call("GET", "/api/state")
+        entries, debts = state["manual"], state.get("debts", [])
+        # A debt in the Debts tab keeps its payment schedule; only its balance is corrected.
+        debt = next((d for d in debts if d["name"].lower() == name.lower()), None)
+        if debt:
+            old = debt["owed_cents"]
+            if old == owed:
+                return "no change"
+            self.check_jump(old, owed, force)
+            self.call("POST", f"/api/debts/{debt['id']}/events",
+                      {"kind": "set", "amount": f"{owed / 100:.2f}", "note": "Updated by script"})
+            return f"was {dollars(old)}"
         mine = [m for m in entries if m["name"] == name]
         if len(mine) > 1:
             raise Refused(f"There are {len(mine)} entries named {name!r}. Delete the extras on the admin page.")
         body = {"name": name, "amount": f"{-owed / 100:.2f}"}
         if not mine:
-            others = [m["name"] for m in entries if re.search(similar, m["name"], re.I)]
+            others = [m["name"] for m in entries + debts if re.search(similar, m["name"], re.I)]
             if others and not force:
                 raise Refused(f"You already have {others[0]!r}, so this could count the debt twice. Delete it on the "
                               f"admin page, or rename it {name!r}. If it's a different debt, use --force.")
@@ -72,7 +83,11 @@ class Worker:
         old = -mine[0]["amount_cents"]
         if old == owed:
             return "no change"
-        if not force and abs(owed - old) > max(abs(old) * JUMP_FRACTION, JUMP_CENTS):
-            raise Refused(f"The total went from {dollars(old)} to {dollars(owed)}. If that's right, run this again with --force.")
+        self.check_jump(old, owed, force)
         self.call("PATCH", f"/api/manual/{mine[0]['id']}", body)
         return f"was {dollars(old)}"
+
+    @staticmethod
+    def check_jump(old: int, owed: int, force: bool) -> None:
+        if not force and abs(owed - old) > max(abs(old) * JUMP_FRACTION, JUMP_CENTS):
+            raise Refused(f"The total went from {dollars(old)} to {dollars(owed)}. If that's right, run this again with --force.")

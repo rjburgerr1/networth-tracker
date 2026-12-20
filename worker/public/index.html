@@ -38,6 +38,7 @@
     <div class="tabs" role="tablist" aria-label="Sections">
       <button type="button" role="tab" id="tab-accounts" aria-controls="panel-accounts" aria-selected="true">Accounts</button>
       <button type="button" role="tab" id="tab-manual" aria-controls="panel-manual" aria-selected="false" tabindex="-1">Manual</button>
+      <button type="button" role="tab" id="tab-debts" aria-controls="panel-debts" aria-selected="false" tabindex="-1">Debts</button>
       <button type="button" role="tab" id="tab-devices" aria-controls="panel-devices" aria-selected="false" tabindex="-1">Devices</button>
       <button type="button" role="tab" id="tab-simplefin" aria-controls="panel-simplefin" aria-selected="false" tabindex="-1">SimpleFIN</button>
     </div>
@@ -57,6 +58,16 @@
         <button type="submit">Add</button>
       </form>
       <ul id="manual" class="list"></ul>
+    </section>
+
+    <section class="card" id="panel-debts" role="tabpanel" aria-labelledby="tab-debts" hidden>
+      <h2>Debts with automatic payments</h2>
+      <p class="muted small">Enter what you owe and your regular payment. Each payment comes off the balance on its date. Use "Record change" for an extra payment, a new charge, or to match the exact balance.</p>
+      <ul id="debts" class="list"></ul>
+      <details id="debt-add">
+        <summary>Add a debt</summary>
+        <div id="debt-add-form"></div>
+      </details>
     </section>
 
     <section class="card" id="panel-devices" role="tabpanel" aria-labelledby="tab-devices" hidden>
