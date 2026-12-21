@@ -232,6 +232,16 @@ button.link { padding: 0 4px; background: none; border: 0; color: var(--accent);
 #challenge details { margin: 6px 0 0; }
 #challenge details > summary { cursor: pointer; padding: 4px 0; }
 #challenge .secret div { margin: 6px 0; }
+.networth { margin-top: 14px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.nw-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.nw-head h4 { margin: 0; font-size: 15px; }
+.nw-ranges { display: flex; gap: 2px; padding: 3px; background: var(--bg); border-radius: 10px; }
+.nw-ranges button { padding: 4px 10px; font-size: 13px; background: transparent; color: var(--muted); }
+.nw-ranges button[aria-pressed="true"] { background: var(--card); color: var(--accent); }
+.networth .totals small + b + small { font-size: 12px; }
+.nw-chart { display: block; width: 100%; height: 160px; }
+.nw-chart polyline { fill: none; stroke: var(--s); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.nw-chart .zero { stroke: var(--line); stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
 @media (max-width: 520px) {
   .compare li { grid-template-columns: 1fr; }
   .period-picker { grid-template-columns: repeat(2, 1fr); }

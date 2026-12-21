@@ -85,6 +85,57 @@ function compareBars(mine, theirs, theirName, value, show) {
     el("div", { class: "bars" }, bar("s1", r.a, "You"), bar("s2", r.b, theirName)))));
 }
 
+// The net worth chart: how far back it goes, shared by every friend's card.
+const NW_RANGES = { "3M": 91, "1Y": 366, All: Infinity };
+let nwRange = "1Y";
+const NW = { width: 600, height: 160, pad: 6 };
+
+function svgEl(tag, attrs = {}, ...kids) {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  e.append(...kids);
+  return e;
+}
+
+/** Each side's net worth over the chosen range, on one scale, with where each started and ended. */
+function networthSection(f, c) {
+  const theirs = f.feed.networth.trend;
+  const last = theirs[theirs.length - 1][0];
+  const days = NW_RANGES[nwRange];
+  const from = days === Infinity ? "" : new Date(Date.parse(last + "T00:00:00Z") - days * 86400000).toISOString().slice(0, 10);
+  const series = [
+    { who: f.name, cls: "s2", points: theirs.filter(([d]) => d >= from) },
+    ...(c.networth ? [{ who: "You", cls: "s1", points: c.networth.filter(([d]) => d >= from) }] : []),
+  ].filter((s) => s.points.length);
+  const all = series.flatMap((s) => s.points);
+  const t = (d) => Date.parse(d + "T00:00:00Z");
+  const start = Math.min(...all.map(([d]) => t(d))), end = Math.max(...all.map(([d]) => t(d)));
+  const min = Math.min(...all.map((p) => p[1])), max = Math.max(...all.map((p) => p[1]));
+  const { width, height, pad } = NW;
+  const x = (d) => (end > start ? pad + ((t(d) - start) / (end - start)) * (width - 2 * pad) : width - pad);
+  const y = (v) => (max > min ? height - pad - ((v - min) / (max - min)) * (height - 2 * pad) : height / 2);
+  const change = (s) => {
+    const a = s.points[0][1], b = s.points[s.points.length - 1][1];
+    return `${fmt(b)} (${b >= a ? "+" : ""}${fmt(b - a)} since ${shortDay(s.points[0][0])})`;
+  };
+  const label = series.map((s) => `${s.who}: ${change(s)}`).join(". ");
+  const chart = svgEl("svg", { class: "nw-chart", viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: "none", role: "img", "aria-label": label },
+    svgEl("title", {}, label),
+    ...(min < 0 && max > 0 ? [svgEl("line", { class: "zero", x1: 0, x2: width, y1: y(0), y2: y(0) })] : []),
+    ...series.map((s) => svgEl("polyline", { class: s.cls, points: s.points.map(([d, v]) => x(d).toFixed(1) + "," + y(v).toFixed(1)).join(" ") })));
+
+  return el("div", { class: "networth" },
+    el("div", { class: "nw-head" },
+      el("h4", {}, "Net worth"),
+      el("div", { class: "nw-ranges", role: "group", "aria-label": "Net worth range" }, ...Object.keys(NW_RANGES).map((name) =>
+        el("button", { type: "button", "aria-pressed": String(name === nwRange), onclick: () => { nwRange = name; renderChallenge(); } }, name)))),
+    el("div", { class: "totals" }, ...[...series].reverse().map((s) =>
+      el("div", { class: s.cls }, el("small", {}, s.who), el("b", {}, fmt(s.points[s.points.length - 1][1])),
+        el("small", {}, change(s).replace(/^\S+ /, ""))))),
+    chart,
+    f.share_networth ? null : el("p", { class: "muted small" }, `${f.name} shares their net worth with you. You don't share yours with them; you can below.`));
+}
+
 function friendCard(f, c) {
   const feed = f.feed;
   const parts = [el("div", { class: "friend-head" },
@@ -116,6 +167,7 @@ function friendCard(f, c) {
   } else if (!f.error) {
     parts.push(el("p", { class: "muted small" }, `Waiting for ${f.name}'s first update. They may need to update to the latest version.`));
   }
+  if (feed?.networth?.trend?.length) parts.push(networthSection(f, c));
 
   const choice = (value, label) => {
     const input = el("input", { type: "radio", name: "share-" + f.id, value });
@@ -123,10 +175,17 @@ function friendCard(f, c) {
     input.addEventListener("change", reload(() => call("PATCH", `/api/friends/${f.id}`, { share_spent: value === "true" })));
     return el("label", { class: "check" }, input, label);
   };
+  const nwBox = el("input", { type: "checkbox" });
+  nwBox.checked = f.share_networth;
+  nwBox.addEventListener("change", reload(async () => {
+    if (nwBox.checked && !confirm(`Share your net worth and its history with ${f.name}? They'll see the total each day, not your accounts.`)) { nwBox.checked = false; return; }
+    await call("PATCH", `/api/friends/${f.id}`, { share_networth: nwBox.checked });
+  }));
   parts.push(el("details", { class: "small" }, el("summary", {}, `What you share with ${f.name}`),
-    el("p", { class: "muted" }, `${f.name} sees your spending by category for this and last week and month. Never your accounts, transactions, balances or net worth.`),
+    el("p", { class: "muted" }, `${f.name} sees your spending by category for this and last week and month${f.share_networth ? ", and your net worth and its trend" : ""}. Never your accounts, transactions or balances.`),
     choice("false", "Percentages only (Dining was 22% of my spending)"),
     choice("true", "Dollars too (Dining was $140)"),
+    el("label", { class: "check" }, nwBox, "My net worth and its trend (the total each day)"),
     el("p", { class: "muted" }, `${f.name} sees a change at their next update (within 2 hours) or when they select Refresh.`),
     el("button", { type: "button", class: "danger", onclick: reload(async () => {
       if (!confirm(`Unpair from ${f.name}? Neither of you will see the other's spending anymore.`)) return;

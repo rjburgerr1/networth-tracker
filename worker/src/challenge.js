@@ -6,12 +6,13 @@
 // a key theirs can use to read yours. Each side stores the other's key encrypted, and only a hash of its own.
 //
 // Your friend's Worker only ever reads /api/peer/feed: for this and last week and month, each category's share
-// of your spending and, if you choose, the dollars. Never accounts, transactions, balances or your net worth.
+// of your spending and, if you choose, the dollars; and, only if you choose it for that friend, your net worth
+// and its trend. Never accounts, transactions or balances.
 
 import { shiftDay } from "../public/projection.js";
 import {
   HttpError, json, readJson, now, localDay, encrypt, decrypt, sha256Hex, b64url, unb64url,
-  getSetting, setSetting, accountValue, isForeign, isDay,
+  getSetting, setSetting, accountValue, isForeign, isDay, currentTotal,
 } from "./index.js";
 
 const DAY = 86400;
@@ -23,6 +24,8 @@ const INVITE_SECONDS = DAY;
 const FETCH_TIMEOUT_MS = 10_000;
 const STALE_FEED_SECONDS = 10 * 60;
 const KEY_RE = /^nwf_[A-Za-z0-9_-]{40,}$/;
+const DAILY_DAYS = 366;             // the net worth trend is daily for a year, then weekly
+const MAX_TREND_POINTS = 1500;
 const SPENDING_NAME_RE = /checking|debit|spend|card|visa|master|amex|discover|credit/i;
 
 // ---------------------------------------------------------------------------
@@ -229,6 +232,42 @@ async function loadMine(env) {
 }
 
 // ---------------------------------------------------------------------------
+// Net worth trend
+
+/**
+ * Days as [day, cents], oldest first: every day of the last year, and one day a week before that (the same
+ * weekday as today), so the trend stays small however long the history is.
+ */
+export function thinTrend(points, today) {
+  const dailyFrom = shiftDay(today, -DAILY_DAYS);
+  const weekday = new Date(today + "T00:00:00Z").getUTCDay();
+  const kept = points.filter(([day]) => day >= dailyFrom || new Date(day + "T00:00:00Z").getUTCDay() === weekday);
+  return kept.slice(-MAX_TREND_POINTS);
+}
+
+/** Your net worth at the end of each saved day, ending on today's. */
+async function networthTrend(env) {
+  const today = localDay(env);
+  const { total } = await currentTotal(env);
+  const { results } = await env.DB.prepare("SELECT day, total_cents FROM snapshots WHERE day < ? ORDER BY day").bind(today).all();
+  return thinTrend([...results.map((r) => [r.day, r.total_cents]), [today, total]], today);
+}
+
+const signed = (v) => (typeof v === "number" && Number.isFinite(v) && Math.abs(v) < 1e14 ? Math.round(v) : null);
+
+/** A friend's trend as sent, keeping only well-formed days in order. */
+export function cleanTrend(trend) {
+  if (!Array.isArray(trend)) return [];
+  const out = [];
+  for (const p of trend.slice(-MAX_TREND_POINTS)) {
+    if (!Array.isArray(p) || !isDay(p[0]) || signed(p[1]) == null) continue;
+    if (out.length && p[0] <= out[out.length - 1][0]) continue;
+    out.push([p[0], signed(p[1])]);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
 // Pairing and feeds
 
 const cleanName = (v) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
@@ -288,7 +327,7 @@ async function feedFor(env, friend) {
       ? p
       : { from: p.from, to: p.to, categories: p.categories.map((c) => ({ name: c.name, pct: c.pct })) };
   }
-  return {
+  const feed = {
     v: 2,
     name: (await myName(env)) || "Friend",
     share_spent: !!friend.share_spent,
@@ -296,6 +335,9 @@ async function feedFor(env, friend) {
     updated_at: Number(await getSetting(env, "last_sync_ok")) || null,
     periods,
   };
+  // Older versions ignore this, so the feed stays version 2.
+  if (friend.share_networth) feed.networth = { trend: await networthTrend(env) };
+  return feed;
 }
 
 const amount = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v < 1e14 ? Math.round(v) : null);
@@ -318,13 +360,16 @@ export function cleanFeed(data) {
     periods[key] = { from: p.from, to: p.to, categories };
     if (dollars && amount(p.total) != null) periods[key].total = amount(p.total);
   }
-  return {
+  const out = {
     name: cleanName(data.name) || "Friend",
     share_spent: dollars,
     start: isDay(data.start) ? data.start : null,
     updated_at: amount(data.updated_at),
     periods,
   };
+  const trend = cleanTrend(data.networth?.trend);
+  if (trend.length) out.networth = { trend };
+  return out;
 }
 
 async function pullFriend(env, f) {
@@ -432,9 +477,11 @@ async function challengeState(env) {
         counted_cents: c.cents, why: c.why, choice: t.choice, category, rule, merchant: merchantKey(t.description),
       }];
     }),
+    // Yours, to show beside a friend who shares theirs.
+    networth: friends.some((f) => f.feed && JSON.parse(f.feed).networth) ? await networthTrend(env) : null,
     friends: friends.map((f) => ({
-      id: f.id, name: f.name, url: f.url, share_spent: !!f.share_spent, fetched_at: f.fetched_at, error: f.error,
-      feed: f.feed ? JSON.parse(f.feed) : null,
+      id: f.id, name: f.name, url: f.url, share_spent: !!f.share_spent, share_networth: !!f.share_networth,
+      fetched_at: f.fetched_at, error: f.error, feed: f.feed ? JSON.parse(f.feed) : null,
     })),
     invite_expires_at: invite?.at || null,
   };
@@ -501,9 +548,11 @@ export async function challengeApi(request, env, path, method) {
   }
   if (path === "/api/friends/join" && method === "POST") return joinFriend(request, env);
   if ((m = path.match(/^\/api\/friends\/([^/]+)$/)) && method === "PATCH") {
-    const { share_spent } = await readJson(request);
-    if (typeof share_spent !== "boolean") throw new HttpError(400, "Choose what to share.");
-    await env.DB.prepare("UPDATE friends SET share_spent = ? WHERE id = ?").bind(share_spent ? 1 : 0, (await getFriend(env, m[1])).id).run();
+    const body = await readJson(request);
+    const f = await getFriend(env, m[1]);
+    const choices = ["share_spent", "share_networth"].filter((k) => k in body);
+    if (!choices.length || choices.some((k) => typeof body[k] !== "boolean")) throw new HttpError(400, "Choose what to share.");
+    await env.DB.batch(choices.map((k) => env.DB.prepare(`UPDATE friends SET ${k} = ? WHERE id = ?`).bind(body[k] ? 1 : 0, f.id)));
     return json({ ok: true });
   }
   if ((m = path.match(/^\/api\/friends\/([^/]+)\/refresh$/)) && method === "POST") {

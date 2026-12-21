@@ -81,7 +81,7 @@ uv run --script scripts/irs_balance.py    # saves "IRS balance" (updates the deb
 
 ## Spending challenge
 
-Pair with a friend's Worker in the **Challenge** tab (invites work once, for 24 hours) and compare spending by category, side by side, for this or last week or month. Categories come from built-in merchant rules; changing a transaction's category applies to everything from that merchant. Transfers between your own accounts are excluded. Your friend sees each category's share of your spending, and dollar amounts only if you opt in.
+Pair with a friend's Worker in the **Challenge** tab (invites work once, for 24 hours) and compare spending by category, side by side, for this or last week or month. Categories come from built-in merchant rules; changing a transaction's category applies to everything from that merchant. Transfers between your own accounts are excluded. Your friend sees each category's share of your spending, and dollar amounts only if you opt in. You can also choose, for each friend, to share your net worth and its daily trend (weekly beyond a year); they see it charted beside their own. Accounts and balances are never shared.
 
 ## Security
 

@@ -921,5 +921,5 @@ async function decrypt(env, stored, what) {
 // For the spending challenge (challenge.js) and Plaid (plaid.js).
 export {
   HttpError, json, readJson, now, localDay, encrypt, decrypt, sha256Hex, b64url, unb64url,
-  getSetting, setSetting, accountValue, isForeign, isDay, logSync,
+  getSetting, setSetting, accountValue, isForeign, isDay, logSync, currentTotal,
 };
