@@ -231,9 +231,22 @@ button.link { padding: 0 4px; background: none; border: 0; color: var(--accent);
 .check { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
 .check input { width: auto; }
 .check small { display: block; color: var(--muted); }
-#challenge .list select { width: auto; max-width: 150px; padding: 4px 6px; font-size: 13px; }
-#challenge details { margin: 6px 0 0; }
-#challenge details > summary { cursor: pointer; padding: 4px 0; }
+/* The spending section's disclosures stack into one grouped card, each row split by a line. */
+#challenge details { margin: 0; }
+#challenge .section > p + details, #challenge .section > ul + details { margin-top: 12px; }
+#challenge details:has(+ details) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+#challenge details:has(+ details) > summary { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+#challenge details + details { margin-top: -1px; border-top-left-radius: 0; border-top-right-radius: 0; }
+#challenge details + details > summary { border-top-left-radius: 0; border-top-right-radius: 0; }
+/* The category picker: a compact pill with its own chevron instead of the browser's box. */
+#challenge .list select { width: auto; max-width: 160px; padding: 5px 28px 5px 10px; font-size: 13px; font-weight: 600;
+  color: var(--accent); background: transparent; border-radius: 999px; cursor: pointer; appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(-45deg, transparent 50%, currentColor 50%);
+  background-position: right 14px center, right 10px center; background-size: 4px 4px; background-repeat: no-repeat;
+  transition: background-color .15s ease, border-color .15s ease; text-overflow: ellipsis; }
+#challenge .list select:hover { background-color: color-mix(in srgb, var(--accent) 8%, transparent); border-color: var(--accent); }
+#challenge .list select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#challenge .list select option { color: var(--text); background: var(--card); font-weight: 400; }
 #challenge .secret div { margin: 6px 0; }
 .networth { margin-top: 14px; padding-top: 10px; border-top: 1px dashed var(--line); }
 .nw-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

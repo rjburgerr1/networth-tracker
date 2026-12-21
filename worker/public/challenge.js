@@ -314,7 +314,7 @@ function spendingSection(c) {
   parts.push(el("p", { class: "muted small" }, "Money out of the accounts below, minus refunds. Transfers between your own accounts and deposits don't count. Recent days can still change as banks post transactions."));
 
   if (c.transactions.length) {
-    parts.push(el("details", { class: "small", id: "challenge-txns" }, el("summary", {}, "Transactions and categories, last 30 days"),
+    parts.push(el("details", { class: "small", id: "challenge-txns" }, el("summary", {}, "Transactions, last 30 days", el("span", { class: "count" }, String(c.transactions.length))),
       el("ul", { class: "list" }, ...c.transactions.map((t) => {
         const next = t.choice ? null : t.counted_cents ? "skip" : "count";
         return el("li", { class: t.counted_cents ? "" : "off" },
@@ -326,12 +326,12 @@ function spendingSection(c) {
       }))));
   }
   if (c.rules.length) {
-    parts.push(el("details", { class: "small" }, el("summary", {}, "Your merchant categories"),
+    parts.push(el("details", { class: "small" }, el("summary", {}, "Your merchant categories", el("span", { class: "count" }, String(c.rules.length))),
       el("ul", { class: "list" }, ...c.rules.map((r) => el("li", {},
         el("span", { class: "name" }, `"${r.pattern}"`, el("small", {}, r.category)),
         el("button", { type: "button", onclick: reload(() => call("DELETE", `/api/challenge/rules/${encodeURIComponent(r.pattern)}`)) }, "Remove"))))));
   }
-  parts.push(el("details", { class: "small" }, el("summary", {}, "Accounts that count"),
+  parts.push(el("details", { class: "small" }, el("summary", {}, "Accounts that count", el("span", { class: "count" }, `${c.accounts.filter((a) => a.counts).length} of ${c.accounts.length}`)),
     el("ul", { class: "list" }, ...c.accounts.map((a) => {
       const box = el("input", { type: "checkbox" });
       box.checked = a.counts;
@@ -346,14 +346,14 @@ function spendingSection(c) {
 function renderChallenge() {
   const c = challenge;
   // Keep open sections open across a reload.
-  const open = new Set([...$("challenge").querySelectorAll("details[open]")].map((d) => d.querySelector("summary")?.textContent));
+  const open = new Set([...$("challenge").querySelectorAll("details[open]")].map((d) => d.querySelector("summary")?.firstChild?.textContent));
   $("challenge").replaceChildren(
     identitySection(c),
     periodPicker(c),
     ...c.friends.map((f) => friendCard(f, c)),
     spendingSection(c),
     pairingSection(c));
-  for (const d of $("challenge").querySelectorAll("details")) if (open.has(d.querySelector("summary")?.textContent)) d.open = true;
+  for (const d of $("challenge").querySelectorAll("details")) if (open.has(d.querySelector("summary")?.firstChild?.textContent)) d.open = true;
 }
 
 // Load when the tab is shown, and again after signing in while it's open.
