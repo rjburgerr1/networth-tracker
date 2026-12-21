@@ -208,6 +208,9 @@ button.link { padding: 0 4px; background: none; border: 0; color: var(--accent);
 .friend-head h3 { margin: 0; } .friend-head .them { color: var(--s2); }
 .friend-head small { display: block; }
 .friend-head button { padding: 6px 10px; font-size: 13px; }
+.friend-head .row { flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin: 0; }
+.friend.preview { margin: 0 -10px; padding: 14px 10px; border: 2px dashed var(--s2); border-radius: 12px; }
+.friend.preview .label { color: var(--s2); margin-bottom: 2px; }
 .totals { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 12px; }
 .totals div { display: flex; flex-direction: column; padding: 8px 12px; background: var(--bg); border-radius: 10px;
               border-left: 4px solid var(--s); }

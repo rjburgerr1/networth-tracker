@@ -36,6 +36,11 @@ async function loadChallenge() {
   try {
     if (!challenge) $("challenge").replaceChildren(el("p", { class: "muted small" }, "Loading…"));
     challenge = await call("GET", "/api/challenge");
+    // Previews open across a reload show what your friends see now, after any change you made.
+    for (const id of previews.keys()) {
+      if (challenge.friends.some((f) => f.id === id)) previews.set(id, await call("GET", `/api/friends/${id}/preview`));
+      else previews.delete(id);
+    }
     renderChallenge();
   } catch (e) {
     $("challenge").replaceChildren(el("p", { class: "status" }, e.message));
@@ -97,15 +102,17 @@ function svgEl(tag, attrs = {}, ...kids) {
   return e;
 }
 
-/** Each side's net worth over the chosen range, on one scale, with where each started and ended. */
-function networthSection(f, c) {
-  const theirs = f.feed.networth.trend;
+/**
+ * Each side's net worth over the chosen range, on one scale, with where each started and ended. `theirs` is
+ * the other side's trend; `mine` is the viewer's own, or null.
+ */
+function networthSection(theirs, theirName, mine, note) {
   const last = theirs[theirs.length - 1][0];
   const days = NW_RANGES[nwRange];
   const from = days === Infinity ? "" : new Date(Date.parse(last + "T00:00:00Z") - days * 86400000).toISOString().slice(0, 10);
   const series = [
-    { who: f.name, cls: "s2", points: theirs.filter(([d]) => d >= from) },
-    ...(c.networth ? [{ who: "You", cls: "s1", points: c.networth.filter(([d]) => d >= from) }] : []),
+    { who: theirName, cls: "s2", points: theirs.filter(([d]) => d >= from) },
+    ...(mine?.length ? [{ who: "You", cls: "s1", points: mine.filter(([d]) => d >= from) }] : []),
   ].filter((s) => s.points.length);
   const all = series.flatMap((s) => s.points);
   const t = (d) => Date.parse(d + "T00:00:00Z");
@@ -133,41 +140,89 @@ function networthSection(f, c) {
       el("div", { class: s.cls }, el("small", {}, s.who), el("b", {}, fmt(s.points[s.points.length - 1][1])),
         el("small", {}, change(s).replace(/^\S+ /, ""))))),
     chart,
-    f.share_networth ? null : el("p", { class: "muted small" }, `${f.name} shares their net worth with you. You don't share yours with them; you can below.`));
+    note ? el("p", { class: "muted small" }, note) : null);
+}
+
+/**
+ * The spending comparison for the chosen period. `mine` is the viewer's own period and `theirs` the other
+ * side's from their feed. Dollars are compared only when both sides have them (a period's total is there
+ * only when its dollars are shared).
+ */
+function spendingCompare(mine, theirs, theirName) {
+  const out = [];
+  const inDollars = theirs.total != null && mine.total != null;
+  if (inDollars) {
+    out.push(el("div", { class: "totals" },
+      el("div", { class: "s1" }, el("small", {}, "You"), el("b", {}, fmt(mine.total))),
+      el("div", { class: "s2" }, el("small", {}, theirName), el("b", {}, fmt(theirs.total)))));
+  } else {
+    out.push(el("p", { class: "muted small" }, `${theirName} shares percentages only, so this compares how each of you split your spending.${mine.total != null ? ` You spent ${fmt(mine.total)}.` : ""}`));
+  }
+  if (!mine.categories.length && !theirs.categories.length) {
+    out.push(el("p", { class: "muted small" }, "No spending from either of you in this period yet."));
+  } else {
+    out.push(inDollars
+      ? compareBars(mine.categories, theirs.categories, theirName, (x) => x?.cents, dollars)
+      : compareBars(mine.categories, theirs.categories, theirName, (x) => x?.pct, (v) => v + "%"));
+    out.push(el("p", { class: "legend small" }, el("span", { class: "s1" }, "You"), el("span", { class: "s2" }, theirName)));
+  }
+  return out;
+}
+
+// Friends whose view you're previewing, by id, with your feed as their Worker gets it.
+const previews = new Map();
+
+/**
+ * The card as your friend sees it on their Challenge tab: you, as their Worker reads you, against them.
+ * Their own side is drawn from what they share with you, so it can have less than their screen does.
+ */
+function previewCard(f, c, mine) {
+  const me = c.name || "Friend";
+  const theirSide = f.feed?.periods?.[period];
+  const parts = [el("div", { class: "friend-head" },
+    el("div", {},
+      el("p", { class: "label" }, `Preview · what ${f.name} sees`),
+      el("h3", {}, "You vs ", el("span", { class: "them" }, me)),
+      el("small", { class: "muted" }, `"You" here is ${f.name}`)),
+    el("button", { type: "button", class: "secondary", onclick: () => { previews.delete(f.id); renderChallenge(); } }, "Back to my view"))];
+  const yours = mine.periods[period];
+  if (yours && theirSide) parts.push(...spendingCompare(theirSide, yours, me));
+  else if (yours) parts.push(el("p", { class: "muted small" }, `${f.name} hasn't shared spending with you yet, so their side can't be shown here.`));
+  if (mine.networth?.trend?.length) {
+    parts.push(networthSection(mine.networth.trend, me, f.feed?.networth?.trend,
+      f.feed?.networth ? null : `${f.name} doesn't share their net worth with you, so only yours is shown.`));
+  } else {
+    parts.push(el("p", { class: "muted small" }, `${f.name} doesn't see your net worth. Turn it on under "What you share with ${f.name}".`));
+  }
+  parts.push(el("p", { class: "muted small" }, `Built from exactly what ${f.name}'s Worker reads from yours. Their side uses what they share with you, so on their screen it may show dollars where this shows percentages. They see changes at their next update (within 2 hours).`));
+  return el("div", { class: "friend preview" }, ...parts);
 }
 
 function friendCard(f, c) {
+  if (previews.has(f.id)) return previewCard(f, c, previews.get(f.id));
   const feed = f.feed;
   const parts = [el("div", { class: "friend-head" },
     el("div", {},
       el("h3", {}, "You vs ", el("span", { class: "them" }, f.name)),
       el("small", { class: "muted" }, host(f.url), f.fetched_at && !f.error ? " · updated " + ago(f.fetched_at) : "")),
-    el("button", { type: "button", class: "secondary", onclick: reload(() => call("POST", `/api/friends/${f.id}/refresh`)) }, "Refresh"))];
+    el("div", { class: "row" },
+      el("button", { type: "button", class: "secondary", onclick: () => guarded(async () => {
+        previews.set(f.id, await call("GET", `/api/friends/${f.id}/preview`));
+        renderChallenge();
+      }) }, `See what ${f.name} sees`),
+      el("button", { type: "button", class: "secondary", onclick: reload(() => call("POST", `/api/friends/${f.id}/refresh`)) }, "Refresh")))];
   if (f.error) parts.push(el("p", { class: "status", role: "alert" }, f.error));
 
-  const mine = c.periods[period];
   const theirs = feed?.periods?.[period];
   if (theirs) {
-    const inDollars = feed.share_spent;
-    if (inDollars) {
-      parts.push(el("div", { class: "totals" },
-        el("div", { class: "s1" }, el("small", {}, "You"), el("b", {}, fmt(mine.total))),
-        el("div", { class: "s2" }, el("small", {}, f.name), el("b", {}, fmt(theirs.total ?? 0)))));
-    } else {
-      parts.push(el("p", { class: "muted small" }, `${f.name} shares percentages only, so this compares how each of you split your spending. You spent ${fmt(mine.total)}.`));
-    }
-    if (!mine.categories.length && !theirs.categories.length) {
-      parts.push(el("p", { class: "muted small" }, "No spending from either of you in this period yet."));
-    } else {
-      parts.push(inDollars
-        ? compareBars(mine.categories, theirs.categories, f.name, (x) => x?.cents, dollars)
-        : compareBars(mine.categories, theirs.categories, f.name, (x) => x?.pct, (v) => v + "%"));
-      parts.push(el("p", { class: "legend small" }, el("span", { class: "s1" }, "You"), el("span", { class: "s2" }, f.name)));
-    }
+    parts.push(...spendingCompare(c.periods[period], theirs, f.name));
   } else if (!f.error) {
     parts.push(el("p", { class: "muted small" }, `Waiting for ${f.name}'s first update. They may need to update to the latest version.`));
   }
-  if (feed?.networth?.trend?.length) parts.push(networthSection(f, c));
+  if (feed?.networth?.trend?.length) {
+    parts.push(networthSection(feed.networth.trend, f.name, c.networth,
+      f.share_networth ? null : `${f.name} shares their net worth with you. You don't share yours with them; you can below.`));
+  }
 
   const choice = (value, label) => {
     const input = el("input", { type: "radio", name: "share-" + f.id, value });

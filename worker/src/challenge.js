@@ -555,6 +555,11 @@ export async function challengeApi(request, env, path, method) {
     await env.DB.batch(choices.map((k) => env.DB.prepare(`UPDATE friends SET ${k} = ? WHERE id = ?`).bind(body[k] ? 1 : 0, f.id)));
     return json({ ok: true });
   }
+  if ((m = path.match(/^\/api\/friends\/([^/]+)\/preview$/)) && method === "GET") {
+    // Your feed as this friend's Worker keeps it: what it reads, after the same checks it runs.
+    const feed = await feedFor(env, await getFriend(env, m[1]));
+    return json(cleanFeed(JSON.parse(JSON.stringify(feed))));
+  }
   if ((m = path.match(/^\/api\/friends\/([^/]+)\/refresh$/)) && method === "POST") {
     await pullFriend(env, await getFriend(env, m[1]));
     return json({ ok: true });
